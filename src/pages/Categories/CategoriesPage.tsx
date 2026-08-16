@@ -21,35 +21,12 @@ import {
 import { AddRounded, ImageOutlined, SearchRounded } from '@mui/icons-material'
 import { getCategories } from '../../services/CategoryServices/CategoryServices'
 import type { Category } from '../../services/CategoryServices/CategoryTypes'
+import { categoryOptionLabel, flattenTree, type CategoryNode } from '../../services/CategoryServices/categoryTree'
 import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
 import StatusChip from '../../components/common/StatusChip'
 import CategoryFormDialog from '../../components/Category/CategoryFormDialog'
 import CategoryActionsMenu from '../../components/Category/CategoryActionsMenu'
-
-interface CategoryNode extends Category {
-  depth: number
-}
-
-function flattenTree(categories: Category[]): CategoryNode[] {
-  const byParent = new Map<string | null, Category[]>()
-  for (const category of categories) {
-    const key = category.parentId ?? null
-    const siblings = byParent.get(key) ?? []
-    siblings.push(category)
-    byParent.set(key, siblings)
-  }
-
-  const result: CategoryNode[] = []
-  const walk = (parentId: string | null, depth: number) => {
-    for (const category of byParent.get(parentId) ?? []) {
-      result.push({ ...category, depth })
-      walk(category.id, depth + 1)
-    }
-  }
-  walk(null, 0)
-  return result
-}
 
 export default function CategoriesPage() {
   const [search, setSearch] = useState('')
@@ -77,7 +54,7 @@ export default function CategoriesPage() {
     () =>
       tree
         .filter((category) => category.id !== editingCategory?.id)
-        .map((category) => ({ id: category.id, label: `${'— '.repeat(category.depth)}${category.name}` })),
+        .map((category) => ({ id: category.id, label: categoryOptionLabel(category) })),
     [tree, editingCategory],
   )
 

@@ -1,0 +1,322 @@
+import { useEffect, useRef, useState } from 'react'
+import type { VariantInput } from '../../services/ProductServices/ProductTypes'
+import { formatCurrency } from '../../utils/currency'
+import { buildSku } from '../../utils/productCode'
+import { Field, Switch } from './formPrimitives'
+
+export type VariantRow = VariantInput & { id?: string }
+
+type EditorMode = 'create' | 'edit'
+
+interface ProductVariantsEditorProps {
+  /** 'create': state cha là nguồn dữ liệu, mọi thay đổi đẩy lên ngay.
+   *  'edit': mỗi dòng là một bản ghi trên server nên chỉ gửi khi rời ô nhập,
+   *  và dòng mới phải bấm Lưu. */
+  mode: EditorMode
+  variants: VariantRow[]
+  /** Dùng để tự sinh SKU cho dòng chưa được gõ tay. */
+  productName: string
+  onAdd: (variant: VariantInput) => void | Promise<unknown>
+  onEdit: (index: number, variant: VariantInput) => void
+  onRemove: (index: number) => void
+}
+
+const EMPTY_VARIANT: VariantInput = {
+  sku: '',
+  color: '',
+  storage: '',
+  ram: '',
+  imageUrl: '',
+  originalPrice: 0,
+  salePrice: 0,
+  stock: 0,
+  isActive: true,
+}
+
+const EDITABLE_KEYS = Object.keys(EMPTY_VARIANT) as (keyof VariantInput)[]
+
+function isSameVariant(a: VariantInput, b: VariantInput): boolean {
+  return EDITABLE_KEYS.every((key) => (a[key] ?? '') === (b[key] ?? ''))
+}
+
+type PatchFn = (patch: Partial<VariantInput>, commitNow?: boolean) => void
+
+/** State của một dòng, kèm cơ chế tự điền SKU từ tên sản phẩm + màu + dung lượng.
+ *  Giống slug: chỉ tự điền cho tới khi người dùng gõ tay vào ô SKU. Dòng đã có
+ *  SKU sẵn (sản phẩm đang sửa) được coi là đã gõ tay, để đổi tên sản phẩm không
+ *  làm thay đổi mã của các phiên bản đã bán. */
+function useVariantRow(initial: VariantRow, productName: string, onLocalChange?: (next: VariantRow) => void) {
+  const [row, setRow] = useState<VariantRow>(initial)
+  const skuTouchedRef = useRef(Boolean(initial.sku))
+
+  // Giữ giá trị mới nhất trong ref để effect dưới chỉ phụ thuộc vào productName.
+  // Ghi ref phải nằm trong effect: đọc/ghi ref lúc render là không hợp lệ.
+  // Effect này khai báo trước nên luôn chạy trước effect sinh SKU bên dưới.
+  const rowRef = useRef(row)
+  const changeRef = useRef(onLocalChange)
+  useEffect(() => {
+    rowRef.current = row
+    changeRef.current = onLocalChange
+  })
+
+  const applyRow = (next: VariantRow) => {
+    setRow(next)
+    onLocalChange?.(next)
+  }
+
+  const patch: PatchFn = (values) => {
+    const next = { ...row, ...values }
+    if ('sku' in values) skuTouchedRef.current = true
+    else if (!skuTouchedRef.current) next.sku = buildSku(productName, next.color, next.storage)
+    applyRow(next)
+  }
+
+  useEffect(() => {
+    if (skuTouchedRef.current) return
+    const current = rowRef.current
+    const sku = buildSku(productName, current.color, current.storage)
+    if (sku === current.sku) return
+    setRow({ ...current, sku })
+    changeRef.current?.({ ...current, sku })
+  }, [productName])
+
+  return { row, setRow, patch, skuTouchedRef }
+}
+
+function VariantSummary({ row, index }: { row: VariantInput; index: number }) {
+  const hasDiscount = row.salePrice > 0 && row.salePrice < row.originalPrice
+  const discountPct = hasDiscount ? Math.round((1 - row.salePrice / row.originalPrice) * 100) : 0
+  const stock = row.stock ?? 0
+  const stockClass = stock === 0 ? 'is-empty' : stock <= 5 ? 'is-low' : ''
+
+  return (
+    <div className="pf-variant-summary">
+      <span className="pf-variant-index">#{String(index + 1).padStart(2, '0')}</span>
+      <span className="pf-variant-sale">{formatCurrency(row.salePrice)}</span>
+      {hasDiscount && <span className="pf-variant-original">{formatCurrency(row.originalPrice)}</span>}
+      {hasDiscount && <span className="pf-variant-discount">-{discountPct}%</span>}
+      <span className={`pf-variant-stock-tag ${stockClass}`}>{stock === 0 ? 'Hết hàng' : `${stock} còn lại`}</span>
+    </div>
+  )
+}
+
+function VariantFields({ row, onPatch, onCommit }: { row: VariantInput; onPatch: PatchFn; onCommit: () => void }) {
+  const priceInvalid = row.salePrice > row.originalPrice
+
+  return (
+    <div className="pf-variant-fields">
+      <Field label="SKU" required>
+        <input
+          className="pf-input"
+          value={row.sku}
+          placeholder="IP15PM-256-BLK"
+          onChange={(e) => onPatch({ sku: e.target.value })}
+          onBlur={onCommit}
+        />
+      </Field>
+
+      <Field label="Màu sắc">
+        <input className="pf-input" value={row.color ?? ''} onChange={(e) => onPatch({ color: e.target.value })} onBlur={onCommit} />
+      </Field>
+
+      <Field label="Bộ nhớ">
+        <input className="pf-input" value={row.storage ?? ''} onChange={(e) => onPatch({ storage: e.target.value })} onBlur={onCommit} />
+      </Field>
+
+      <Field label="RAM">
+        <input className="pf-input" value={row.ram ?? ''} onChange={(e) => onPatch({ ram: e.target.value })} onBlur={onCommit} />
+      </Field>
+
+      <Field label="Giá gốc" required>
+        <input
+          className="pf-input"
+          type="number"
+          min={0}
+          value={row.originalPrice}
+          onChange={(e) => onPatch({ originalPrice: e.target.valueAsNumber || 0 })}
+          onBlur={onCommit}
+        />
+      </Field>
+
+      <Field label="Giá bán" required error={priceInvalid ? 'Không được lớn hơn giá gốc' : undefined}>
+        <input
+          className={`pf-input ${priceInvalid ? 'has-error' : ''}`}
+          type="number"
+          min={0}
+          value={row.salePrice}
+          onChange={(e) => onPatch({ salePrice: e.target.valueAsNumber || 0 })}
+          onBlur={onCommit}
+        />
+      </Field>
+
+      <Field label="Tồn kho">
+        <input
+          className="pf-input"
+          type="number"
+          min={0}
+          value={row.stock ?? 0}
+          onChange={(e) => onPatch({ stock: e.target.valueAsNumber || 0 })}
+          onBlur={onCommit}
+        />
+      </Field>
+
+      <Field label="Ảnh phiên bản (URL)">
+        <input className="pf-input" value={row.imageUrl ?? ''} onChange={(e) => onPatch({ imageUrl: e.target.value })} onBlur={onCommit} />
+      </Field>
+    </div>
+  )
+}
+
+interface SavedRowProps {
+  variant: VariantRow
+  index: number
+  mode: EditorMode
+  productName: string
+  canRemove: boolean
+  onEdit: (index: number, variant: VariantInput) => void
+  onRemove: (index: number) => void
+}
+
+/** Một dòng đã tồn tại. State cục bộ ở đây thay cho một map draft dùng chung —
+ *  React đã định danh từng dòng qua `key`, và effect đồng bộ lại đảm bảo dòng
+ *  luôn phản ánh dữ liệu mới nhất từ server sau mỗi lần lưu. */
+function SavedVariantRow({ variant, index, mode, productName, canRemove, onEdit, onRemove }: SavedRowProps) {
+  // Khi tạo mới, state cha là nguồn dữ liệu nên mọi thay đổi đẩy lên ngay.
+  const { row, setRow, patch } = useVariantRow(variant, productName, mode === 'create' ? (next) => onEdit(index, next) : undefined)
+
+  useEffect(() => setRow(variant), [variant, setRow])
+
+  const patchAndCommit: PatchFn = (values, commitNow = false) => {
+    patch(values)
+    if (commitNow && mode === 'edit') onEdit(index, { ...row, ...values })
+  }
+
+  const commit = () => {
+    if (mode === 'edit' && !isSameVariant(row, variant)) onEdit(index, row)
+  }
+
+  return (
+    <div className="pf-variant-row">
+      <div className="pf-variant-row-head">
+        <VariantSummary row={row} index={index} />
+        <div className="pf-variant-row-actions">
+          <Switch checked={row.isActive ?? true} onChange={(checked) => patchAndCommit({ isActive: checked }, true)} />
+          <button
+            type="button"
+            className="pf-icon-btn is-danger"
+            disabled={!canRemove}
+            onClick={() => onRemove(index)}
+            title={canRemove ? 'Xoá phiên bản' : 'Sản phẩm phải có ít nhất một phiên bản'}
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <VariantFields row={row} onPatch={patch} onCommit={commit} />
+    </div>
+  )
+}
+
+interface PendingRowProps {
+  index: number
+  productName: string
+  onSave: (variant: VariantInput) => Promise<void>
+  onDiscard: () => void
+}
+
+/** Dòng mới ở chế độ sửa: chỉ nằm trong trình soạn cho tới khi server nhận.
+ *  Lưu lỗi thì giữ nguyên dữ liệu vừa gõ để người dùng sửa lại. */
+function PendingVariantRow({ index, productName, onSave, onDiscard }: PendingRowProps) {
+  const { row, patch } = useVariantRow({ ...EMPTY_VARIANT }, productName)
+  const [saving, setSaving] = useState(false)
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      await onSave(row)
+    } catch {
+      // Lỗi đã được báo bằng toast ở mutation — giữ nguyên dòng để sửa và lưu lại.
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="pf-variant-row is-pending">
+      <div className="pf-variant-row-head">
+        <VariantSummary row={row} index={index} />
+        <div className="pf-variant-row-actions">
+          <Switch checked={row.isActive ?? true} onChange={(checked) => patch({ isActive: checked })} />
+          <button type="button" className="pf-icon-btn is-danger" onClick={onDiscard} title="Bỏ dòng này">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <VariantFields row={row} onPatch={patch} onCommit={() => {}} />
+
+      <div className="pf-variant-pending-foot">
+        <span className="pf-variant-pending-note">Chưa lưu</span>
+        <button type="button" className="pf-btn pf-btn-sm" disabled={saving || !row.sku.trim()} onClick={handleSave}>
+          {saving ? 'Đang lưu...' : 'Lưu phiên bản'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export default function ProductVariantsEditor({
+  mode,
+  variants,
+  productName,
+  onAdd,
+  onEdit,
+  onRemove,
+}: ProductVariantsEditorProps) {
+  // Chỉ dùng ở chế độ sửa; khi tạo mới, dòng được thêm thẳng vào state cha.
+  const [pendingKeys, setPendingKeys] = useState<number[]>([])
+
+  const handleAddRow = () => {
+    if (mode === 'edit') setPendingKeys((prev) => [...prev, Date.now()])
+    else onAdd({ ...EMPTY_VARIANT })
+  }
+
+  const handlePendingSave = async (key: number, row: VariantInput) => {
+    await onAdd(row)
+    setPendingKeys((prev) => prev.filter((k) => k !== key))
+  }
+
+  return (
+    <div>
+      <div className="pf-variant-list">
+        {variants.map((variant, index) => (
+          <SavedVariantRow
+            key={variant.id ?? index}
+            variant={variant}
+            index={index}
+            mode={mode}
+            productName={productName}
+            canRemove={variants.length > 1}
+            onEdit={onEdit}
+            onRemove={onRemove}
+          />
+        ))}
+
+        {pendingKeys.map((key, i) => (
+          <PendingVariantRow
+            key={key}
+            index={variants.length + i}
+            productName={productName}
+            onSave={(row) => handlePendingSave(key, row)}
+            onDiscard={() => setPendingKeys((prev) => prev.filter((k) => k !== key))}
+          />
+        ))}
+      </div>
+
+      <button type="button" className="pf-add-row" onClick={handleAddRow} style={{ marginTop: 14 }}>
+        + Thêm dòng
+      </button>
+    </div>
+  )
+}

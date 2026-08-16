@@ -18,6 +18,9 @@ interface EntityActionsMenuProps {
   confirmTitle: string
   confirmDescription: ReactNode
   mutations: ReturnType<typeof useToggleDeleteMutations>
+  /** Mục menu riêng của từng thực thể, chèn sau mục bật/tắt trạng thái.
+   *  Dùng `renderExtraItems` thay vì ReactNode thuần để mục tự đóng được menu. */
+  renderExtraItems?: (closeMenu: () => void) => ReactNode
 }
 
 export default function EntityActionsMenu({
@@ -27,6 +30,7 @@ export default function EntityActionsMenu({
   confirmTitle,
   confirmDescription,
   mutations,
+  renderExtraItems,
 }: EntityActionsMenuProps) {
   const { statusMutation, deleteMutation, confirmDelete, setConfirmDelete } = mutations
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
@@ -63,6 +67,8 @@ export default function EntityActionsMenu({
           </ListItemIcon>
           <ListItemText>{isActive ? 'Ngừng hiển thị' : 'Hiển thị lại'}</ListItemText>
         </MenuItem>
+
+        {renderExtraItems?.(closeMenu)}
 
         <Divider />
 
