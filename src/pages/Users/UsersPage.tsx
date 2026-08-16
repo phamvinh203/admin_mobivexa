@@ -29,7 +29,7 @@ import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
 import { useDebouncedValue } from '../../utils/useDebouncedValue'
 import RoleChip from '../../components/User/RoleChip'
-import StatusChip from '../../components/User/StatusChip'
+import StatusChip from '../../components/common/StatusChip'
 import UserDetailDialog from '../../components/User/UserDetailDialog'
 import UserActionsMenu from '../../components/User/UserActionsMenu'
 
@@ -206,7 +206,7 @@ export default function UsersPage() {
                           <RoleChip role={user.role} />
                         </TableCell>
                         <TableCell>
-                          <StatusChip active={user.isActive} />
+                          <StatusChip active={user.isActive} inactiveLabel="Đã khoá" />
                         </TableCell>
                         <TableCell>
                           <Typography variant="body2" sx={{ color: BRAND.slate }}>

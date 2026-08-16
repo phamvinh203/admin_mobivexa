@@ -2,20 +2,7 @@ import { useState } from 'react'
 import type { ComponentType } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
-  Divider,
-  IconButton,
-  ListItemIcon,
-  ListItemText,
-  Menu,
-  MenuItem,
-} from '@mui/material'
+import { Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material'
 import type { SvgIconProps } from '@mui/material'
 import {
   MoreVertOutlined,
@@ -31,6 +18,7 @@ import { deleteUser, updateUserRole, updateUserStatus } from '../../services/Use
 import { ALL_ROLES, ROLE_LABEL, type User, type ManagedUserRole } from '../../services/UserServices/UserTypes'
 import { getApiErrorMessage } from '../../utils/apiError'
 import { BRAND } from '../../config/brand'
+import ConfirmDeleteDialog from '../common/ConfirmDeleteDialog'
 
 const ROLE_ICON: Record<ManagedUserRole, ComponentType<SvgIconProps>> = {
   ADMIN: AdminPanelSettingsOutlined,
@@ -157,25 +145,18 @@ export default function UserActionsMenu({ user, onViewDetail }: UserActionsMenuP
         </MenuItem>
       </Menu>
 
-      <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)}>
-        <DialogTitle>Xoá người dùng?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
+      <ConfirmDeleteDialog
+        open={confirmDelete}
+        title="Xoá người dùng?"
+        description={
+          <>
             Bạn có chắc muốn xoá <strong>{user.fullName}</strong> ({user.email})? Hành động này không thể hoàn tác.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirmDelete(false)}>Huỷ</Button>
-          <Button
-            color="error"
-            variant="contained"
-            disabled={deleteMutation.isPending}
-            onClick={() => deleteMutation.mutate()}
-          >
-            Xoá
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </>
+        }
+        pending={deleteMutation.isPending}
+        onConfirm={() => deleteMutation.mutate()}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </>
   )
 }
