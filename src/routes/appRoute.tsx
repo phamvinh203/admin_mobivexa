@@ -3,9 +3,20 @@ import { BrowserRouter, Routes, Route, Outlet, Navigate } from 'react-router-dom
 import { Box } from '@mui/material'
 import Header from '../components/common/Header'
 import Footer from '../components/common/Footer'
+import Sidebar from '../components/common/Sidebar'
 import ErrorPage from '../components/common/Error'
 import HomePage from '../pages/Home/HomePage'
 import LoginPage from '../pages/Auth/LoginPage'
+import UsersPage from '../pages/Users/UsersPage'
+import CategoriesPage from '../pages/Categories/CategoriesPage'
+import BrandsPage from '../pages/Brands/BrandsPage'
+import TagsPage from '../pages/Tags/TagsPage'
+import InventoryPage from '../pages/Inventory/InventoryPage'
+import ProductsPage from '../pages/Products/ProductsPage'
+import BannersPage from '../pages/Banners/BannersPage'
+import OrdersPage from '../pages/Orders/OrdersPage'
+import PaymentsPage from '../pages/Payments/PaymentsPage'
+import ReviewsPage from '../pages/Reviews/ReviewsPage'
 import { isAuthenticated } from '../utils/auth'
 
 function RequireAuth() {
@@ -26,8 +37,11 @@ function MainLayout() {
   return (
     <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <Header />
-      <Box component="main" sx={{ flex: 1 }}>
-        <Outlet />
+      <Box sx={{ display: 'flex', flex: 1 }}>
+        <Sidebar />
+        <Box component="main" sx={{ flex: 1, minWidth: 0 }}>
+          <Outlet />
+        </Box>
       </Box>
       <Footer />
     </Box>
@@ -49,6 +63,16 @@ export default function AppRoutes() {
         <Route element={<RequireAuth />}>
           <Route element={<MainLayout />}>
             <Route path="/" element={<HomePage />} />
+            <Route path="/users" element={<UsersPage />} />
+            <Route path="/categories" element={<CategoriesPage />} />
+            <Route path="/brands" element={<BrandsPage />} />
+            <Route path="/tags" element={<TagsPage />} />
+            <Route path="/inventory" element={<InventoryPage />} />
+            <Route path="/products" element={<ProductsPage />} />
+            <Route path="/banners" element={<BannersPage />} />
+            <Route path="/orders" element={<OrdersPage />} />
+            <Route path="/payments" element={<PaymentsPage />} />
+            <Route path="/reviews" element={<ReviewsPage />} />
             <Route path="*" element={<ErrorPage />} />
           </Route>
         </Route>
