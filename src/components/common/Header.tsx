@@ -24,6 +24,7 @@ import {
 import { logout } from '../../services/AuthServices/AuthServices'
 import { clearAuthSession, getRefreshToken, getStoredUser } from '../../utils/auth'
 import { BRAND } from '../../config/brand'
+import { HEADER_HEIGHT } from '../../config/layout'
 
 export default function Header() {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
@@ -64,7 +65,7 @@ export default function Header() {
         borderBottom: '1px solid rgba(16, 19, 22, 0.08)',
       }}
     >
-      <Toolbar sx={{ minHeight: 68, px: { xs: 2, sm: 3 }, gap: { xs: 1, sm: 2 } }}>
+      <Toolbar sx={{ minHeight: HEADER_HEIGHT, px: { xs: 2, sm: 3 }, gap: { xs: 1, sm: 2 } }}>
         <Box
           component="img"
           src="/logo_mobivexa.svg"
@@ -139,7 +140,7 @@ export default function Header() {
             <SettingsOutlined fontSize="small" /> Cài đặt
           </MenuItem>
           <Divider />
-          <MenuItem onClick={handleLogout} sx={{ gap: 1.5, color: '#D64545' }}>
+          <MenuItem onClick={handleLogout} sx={{ gap: 1.5, color: BRAND.danger }}>
             <LogoutRounded fontSize="small" /> Đăng xuất
           </MenuItem>
         </Menu>
