@@ -18,7 +18,7 @@ import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
 import { getApiErrorMessage } from '../../utils/apiError'
 import RoleChip from './RoleChip'
-import StatusChip from './StatusChip'
+import StatusChip from '../common/StatusChip'
 
 interface InfoRowProps {
   label: string
@@ -121,7 +121,7 @@ export default function UserDetailDialog({ userId, onClose }: UserDetailDialogPr
 
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
               <RoleChip role={user.role} />
-              <StatusChip active={user.isActive} />
+              <StatusChip active={user.isActive} inactiveLabel="Đã khoá" />
               <Chip
                 size="small"
                 variant="outlined"
