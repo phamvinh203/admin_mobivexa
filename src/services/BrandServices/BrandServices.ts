@@ -1,15 +1,6 @@
 import axiosInstance from '../../config/axiosInstance'
+import { buildFormData } from '../../utils/formData'
 import type { BrandFormValues, BrandListResponse, BrandMutationResponse, DeleteBrandResponse } from './BrandTypes'
-
-function buildFormData(values: BrandFormValues): FormData {
-  const formData = new FormData()
-  formData.append('name', values.name)
-  if (values.slug) formData.append('slug', values.slug)
-  if (values.description) formData.append('description', values.description)
-  if (values.isActive !== undefined) formData.append('isActive', String(values.isActive))
-  if (values.logo) formData.append('logo', values.logo)
-  return formData
-}
 
 export async function getBrands(): Promise<BrandListResponse> {
   const { data } = await axiosInstance.get<BrandListResponse>('/admin/brands')
