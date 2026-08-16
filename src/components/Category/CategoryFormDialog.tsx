@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
@@ -21,7 +21,8 @@ import { CloudUploadOutlined, ImageOutlined, Close } from '@mui/icons-material'
 import { createCategory, updateCategory } from '../../services/CategoryServices/CategoryServices'
 import type { Category, CategoryFormValues } from '../../services/CategoryServices/CategoryTypes'
 import { getApiErrorMessage } from '../../utils/apiError'
-import { ALLOWED_IMAGE_ACCEPT, validateImageFile } from '../../utils/imageUpload'
+import { ALLOWED_IMAGE_ACCEPT } from '../../utils/imageUpload'
+import { useImagePreview } from '../../utils/useImagePreview'
 import { BRAND } from '../../config/brand'
 
 interface CategoryOption {
@@ -69,9 +70,7 @@ function toFormFields(category: Category | null): CategoryFormFields {
 export default function CategoryFormDialog({ open, onClose, category, parentOptions }: CategoryFormDialogProps) {
   const isEditing = Boolean(category)
   const queryClient = useQueryClient()
-  const [image, setImage] = useState<File | null>(null)
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-  const objectUrlRef = useRef<string | null>(null)
+  const { file: image, previewUrl, handleChange: handleImageChange } = useImagePreview(open, category?.imageUrl ?? null)
 
   const { register, handleSubmit, reset, control, formState: { errors } } = useForm<CategoryFormFields>({
     defaultValues: EMPTY_VALUES,
@@ -80,39 +79,7 @@ export default function CategoryFormDialog({ open, onClose, category, parentOpti
   useEffect(() => {
     if (!open) return
     reset(toFormFields(category))
-    setImage(null)
-    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
-    objectUrlRef.current = null
-    setPreviewUrl(category?.imageUrl ?? null)
   }, [open, category, reset])
-
-  useEffect(() => {
-    return () => {
-      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
-    }
-  }, [])
-
-  const handleImageChange = (file: File | null) => {
-    if (!file) {
-      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
-      objectUrlRef.current = null
-      setImage(null)
-      setPreviewUrl(category?.imageUrl ?? null)
-      return
-    }
-
-    const validationError = validateImageFile(file)
-    if (validationError) {
-      toast.error(validationError)
-      return
-    }
-
-    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
-    const url = URL.createObjectURL(file)
-    objectUrlRef.current = url
-    setImage(file)
-    setPreviewUrl(url)
-  }
 
   const mutation = useMutation({
     mutationFn: (values: CategoryFormValues) =>

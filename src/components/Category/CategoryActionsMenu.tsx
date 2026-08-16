@@ -1,6 +1,4 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-toastify'
 import { Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material'
 import {
   MoreVertOutlined,
@@ -11,7 +9,7 @@ import {
 } from '@mui/icons-material'
 import { deleteCategory, toggleCategoryStatus } from '../../services/CategoryServices/CategoryServices'
 import type { Category } from '../../services/CategoryServices/CategoryTypes'
-import { getApiErrorMessage } from '../../utils/apiError'
+import { useToggleDeleteMutations } from '../../utils/useToggleDeleteMutations'
 import { BRAND } from '../../config/brand'
 import ConfirmDeleteDialog from '../common/ConfirmDeleteDialog'
 
@@ -22,31 +20,12 @@ interface CategoryActionsMenuProps {
 
 export default function CategoryActionsMenu({ category, onEdit }: CategoryActionsMenuProps) {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const queryClient = useQueryClient()
-
-  const invalidateCategory = () => queryClient.invalidateQueries({ queryKey: ['categories'] })
-
-  const statusMutation = useMutation({
-    mutationFn: () => toggleCategoryStatus(category.id),
-    onSuccess: (res) => {
-      toast.success(res.message)
-      invalidateCategory()
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err, 'Cập nhật trạng thái thất bại.')),
-  })
-
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteCategory(category.id),
-    onSuccess: (res) => {
-      toast.success(res.message)
-      setConfirmDelete(false)
-      invalidateCategory()
-    },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, 'Xoá danh mục thất bại.'))
-      setConfirmDelete(false)
-    },
+  const { statusMutation, deleteMutation, confirmDelete, setConfirmDelete } = useToggleDeleteMutations({
+    queryKey: 'categories',
+    toggleFn: () => toggleCategoryStatus(category.id),
+    deleteFn: () => deleteCategory(category.id),
+    toggleErrorMessage: 'Cập nhật trạng thái thất bại.',
+    deleteErrorMessage: 'Xoá danh mục thất bại.',
   })
 
   const closeMenu = () => setAnchorEl(null)
