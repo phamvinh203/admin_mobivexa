@@ -4,4 +4,5 @@ export const BRAND = {
   teal: '#00BFA6',
   tealHover: '#00A892',
   slate: '#556066',
+  danger: '#D64545',
 } as const

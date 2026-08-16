@@ -3,9 +3,9 @@ import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
-import axios from 'axios'
 import { login } from '../../services/AuthServices/AuthServices'
 import { setAuthSession } from '../../utils/auth'
+import { getApiErrorMessage } from '../../utils/apiError'
 import { BRAND } from '../../config/brand'
 import {
   Box,
@@ -48,10 +48,7 @@ export default function LoginPage() {
       navigate('/', { replace: true })
     },
     onError: (err) => {
-      const message =
-        (axios.isAxiosError(err) && (err.response?.data as { message?: string } | undefined)?.message) ||
-        'Đăng nhập thất bại. Vui lòng thử lại.'
-      toast.error(message)
+      toast.error(getApiErrorMessage(err, 'Đăng nhập thất bại. Vui lòng thử lại.'))
     },
   })
 

@@ -140,7 +140,7 @@ export default function Header() {
             <SettingsOutlined fontSize="small" /> Cài đặt
           </MenuItem>
           <Divider />
-          <MenuItem onClick={handleLogout} sx={{ gap: 1.5, color: '#D64545' }}>
+          <MenuItem onClick={handleLogout} sx={{ gap: 1.5, color: BRAND.danger }}>
             <LogoutRounded fontSize="small" /> Đăng xuất
           </MenuItem>
         </Menu>
