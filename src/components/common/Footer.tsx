@@ -1,11 +1,5 @@
 import { Box, Container, Stack, Typography } from '@mui/material'
-
-const BRAND = {
-  ink: '#101316',
-  paper: '#F7F9FB',
-  teal: '#00BFA6',
-  slate: '#556066',
-}
+import { BRAND } from '../../config/brand'
 
 export default function Footer() {
   const year = new Date().getFullYear()

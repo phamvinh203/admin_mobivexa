@@ -1,10 +1,5 @@
 import { Box, CircularProgress, Typography } from '@mui/material'
-
-const BRAND = {
-  teal: '#00BFA6',
-  slate: '#556066',
-  paper: '#F7F9FB',
-}
+import { BRAND } from '../../config/brand'
 
 interface LoadingProps {
   label?: string

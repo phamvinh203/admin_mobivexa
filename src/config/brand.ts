@@ -1,0 +1,7 @@
+export const BRAND = {
+  ink: '#101316',
+  paper: '#F7F9FB',
+  teal: '#00BFA6',
+  tealHover: '#00A892',
+  slate: '#556066',
+} as const

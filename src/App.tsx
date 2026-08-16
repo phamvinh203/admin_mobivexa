@@ -1,14 +1,14 @@
 
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
-import HomePage from './pages/Home/HomePage'
+import AppRoutes from './routes/appRoute'
 
 function App() {
 
 
   return (
     <>
-      <HomePage/>
+      <AppRoutes />
       <ToastContainer position="top-right" autoClose={3000} newestOnTop />
     </>
   )

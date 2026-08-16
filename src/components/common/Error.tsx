@@ -1,12 +1,6 @@
 import { Box, Button, Container, Stack, Typography } from '@mui/material'
 import { ErrorOutlineRounded, HomeOutlined, RefreshOutlined } from '@mui/icons-material'
-
-const BRAND = {
-  ink: '#101316',
-  paper: '#F7F9FB',
-  teal: '#00BFA6',
-  slate: '#556066',
-}
+import { BRAND } from '../../config/brand'
 
 interface ErrorPageProps {
   error?: Error
@@ -77,7 +71,7 @@ export default function ErrorPage({ error, onRetry }: ErrorPageProps) {
                 textTransform: 'none',
                 fontWeight: 600,
                 bgcolor: BRAND.teal,
-                '&:hover': { bgcolor: '#00A892' },
+                '&:hover': { bgcolor: BRAND.tealHover },
               }}
             >
               Thử lại

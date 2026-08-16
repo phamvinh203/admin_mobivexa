@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'react-toastify'
 import {
   AppBar,
   Toolbar,
@@ -18,15 +21,38 @@ import {
   SettingsOutlined,
   PersonOutlineRounded,
 } from '@mui/icons-material'
-
-const BRAND = {
-  ink: '#101316',
-  teal: '#00BFA6',
-  slate: '#556066',
-}
+import { logout } from '../../services/AuthServices/AuthServices'
+import { clearAuthSession, getRefreshToken, getStoredUser } from '../../utils/auth'
+import { BRAND } from '../../config/brand'
 
 export default function Header() {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [user] = useState(() => getStoredUser())
+  const initial = (user?.fullName || user?.email || 'A').charAt(0).toUpperCase()
+
+  const logoutMutation = useMutation({
+    mutationFn: logout,
+    onSuccess: (res) => toast.success(res.message || 'Đăng xuất thành công'),
+    onSettled: () => {
+      // Luôn đăng xuất cục bộ dù API lỗi, tránh kẹt phiên đăng nhập trên trình duyệt.
+      clearAuthSession()
+      queryClient.clear()
+      navigate('/login', { replace: true })
+    },
+  })
+
+  const handleLogout = () => {
+    setAnchorEl(null)
+    const refreshToken = getRefreshToken()
+    if (refreshToken) {
+      logoutMutation.mutate({ refreshToken })
+    } else {
+      clearAuthSession()
+      navigate('/login', { replace: true })
+    }
+  }
 
   return (
     <AppBar
@@ -74,6 +100,7 @@ export default function Header() {
             sx={{ p: 0.5 }}
           >
             <Avatar
+              src={user?.avatarUrl ?? undefined}
               sx={{
                 width: 36,
                 height: 36,
@@ -83,7 +110,7 @@ export default function Header() {
                 fontWeight: 700,
               }}
             >
-              A
+              {initial}
             </Avatar>
           </IconButton>
         </Tooltip>
@@ -98,10 +125,10 @@ export default function Header() {
         >
           <Box sx={{ px: 2, py: 1.5 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: BRAND.ink }}>
-              Admin
+              {user?.fullName}
             </Typography>
             <Typography variant="caption" sx={{ color: BRAND.slate }}>
-              admin@mobivexa.com
+              {user?.email}
             </Typography>
           </Box>
           <Divider />
@@ -112,7 +139,7 @@ export default function Header() {
             <SettingsOutlined fontSize="small" /> Cài đặt
           </MenuItem>
           <Divider />
-          <MenuItem onClick={() => setAnchorEl(null)} sx={{ gap: 1.5, color: '#D64545' }}>
+          <MenuItem onClick={handleLogout} sx={{ gap: 1.5, color: '#D64545' }}>
             <LogoutRounded fontSize="small" /> Đăng xuất
           </MenuItem>
         </Menu>
