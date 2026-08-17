@@ -62,6 +62,9 @@ export default function OrderActionsMenu({ order, onViewDetail }: OrderActionsMe
     toast.success(res.message)
     queryClient.invalidateQueries({ queryKey: ['orders'] })
     queryClient.setQueryData(['order', order.id], { order: res.order })
+    // Trang Thanh toán cộng doanh thu và tiền chờ theo paymentStatus của đơn, nên
+    // huỷ đơn hay đổi tình trạng thanh toán đều làm số liệu bên đó cũ.
+    queryClient.invalidateQueries({ queryKey: ['payment-stats'] })
   }
 
   const statusMutation = useMutation({

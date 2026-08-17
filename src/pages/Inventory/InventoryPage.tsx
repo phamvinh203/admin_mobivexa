@@ -31,65 +31,33 @@ import {
 } from '../../services/InventoryServices/InventoryTypes'
 import { getBrands } from '../../services/BrandServices/BrandServices'
 import { BRAND } from '../../config/brand'
+import { formatNumber } from '../../utils/currency'
 import { useDebouncedValue } from '../../utils/useDebouncedValue'
 import InventoryRow from '../../components/Inventory/InventoryRow'
 import StockUpdateDialog from '../../components/Inventory/StockUpdateDialog'
+import SummaryCard from '../../components/common/SummaryCard'
 import { STOCK_STATUS_META, STOCK_STATUS_OPTIONS } from '../../components/Inventory/stockStatus'
-
-interface SummaryCardProps {
-  label: string
-  value: number
-  color?: string
-  hint?: string
-}
-
-function SummaryCard({ label, value, color = BRAND.ink, hint }: SummaryCardProps) {
-  return (
-    <Paper
-      sx={{
-        flex: '1 1 160px',
-        minWidth: 150,
-        p: 2,
-        borderRadius: 3,
-        border: '1px solid rgba(16, 19, 22, 0.08)',
-        boxShadow: 'none',
-      }}
-    >
-      <Typography variant="caption" sx={{ color: BRAND.slate }}>
-        {label}
-      </Typography>
-      <Typography variant="h5" sx={{ fontWeight: 700, color, mt: 0.5 }}>
-        {value.toLocaleString('vi-VN')}
-      </Typography>
-      {hint && (
-        <Typography variant="caption" sx={{ color: BRAND.slate }}>
-          {hint}
-        </Typography>
-      )}
-    </Paper>
-  )
-}
 
 function SummaryCards({ summary, threshold }: { summary: InventorySummary; threshold: number }) {
   return (
     <Stack direction="row" spacing={1.5} sx={{ mb: 2.5, flexWrap: 'wrap', rowGap: 1.5 }}>
-      <SummaryCard label="Tổng phiên bản" value={summary.totalVariants} />
-      <SummaryCard label="Tổng tồn kho" value={summary.totalStock} hint="sản phẩm trong kho" />
+      <SummaryCard label="Tổng phiên bản" value={formatNumber(summary.totalVariants)} />
+      <SummaryCard label="Tổng tồn kho" value={formatNumber(summary.totalStock)} hint="sản phẩm trong kho" />
       <SummaryCard
         label={STOCK_STATUS_META.in_stock.label}
-        value={summary.inStock}
+        value={formatNumber(summary.inStock)}
         color={STOCK_STATUS_META.in_stock.color}
         hint={`tồn > ${threshold}`}
       />
       <SummaryCard
         label={STOCK_STATUS_META.low_stock.label}
-        value={summary.lowStock}
+        value={formatNumber(summary.lowStock)}
         color={STOCK_STATUS_META.low_stock.color}
         hint={`tồn 1–${threshold}`}
       />
       <SummaryCard
         label={STOCK_STATUS_META.out_of_stock.label}
-        value={summary.outOfStock}
+        value={formatNumber(summary.outOfStock)}
         color={STOCK_STATUS_META.out_of_stock.color}
         hint="tồn = 0"
       />
@@ -102,7 +70,9 @@ export default function InventoryPage() {
   const [rowsPerPage, setRowsPerPage] = useState(20)
 
   const [search, setSearch] = useState('')
-  const debouncedSearch = useDebouncedValue(search, 400)
+  // Trim trước khi vào queryKey: "abc" và "abc " gửi cùng một request, không nên
+  // thành hai ô cache khác nhau.
+  const debouncedSearch = useDebouncedValue(search, 400).trim()
   const [stockStatus, setStockStatus] = useState<StockStatus>('all')
   const [brandFilter, setBrandFilter] = useState('ALL')
   // Giữ dạng chuỗi để ô nhập xoá trắng được; chỉ parse khi gửi lên API.
