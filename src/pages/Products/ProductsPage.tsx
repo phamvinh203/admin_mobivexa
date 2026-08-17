@@ -31,12 +31,15 @@ import { getBrands } from '../../services/BrandServices/BrandServices'
 import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
 import { formatCurrency } from '../../utils/currency'
+import { thumbUrl } from '../../utils/cloudinaryUrl'
 import { useDebouncedValue } from '../../utils/useDebouncedValue'
 import StatusChip from '../../components/common/StatusChip'
 import ProductActionsMenu from '../../components/Product/ProductActionsMenu'
 
 type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE'
 type FeaturedFilter = 'ALL' | 'FEATURED' | 'NOT_FEATURED'
+
+const THUMB_SIZE = 48
 
 function formatPriceRange(variants: ProductVariant[]): string {
   if (variants.length === 0) return '—'
@@ -275,8 +278,8 @@ export default function ProductsPage() {
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                               <Box
                                 sx={{
-                                  width: 48,
-                                  height: 48,
+                                  width: THUMB_SIZE,
+                                  height: THUMB_SIZE,
                                   borderRadius: 1.5,
                                   overflow: 'hidden',
                                   display: 'flex',
@@ -287,7 +290,13 @@ export default function ProductsPage() {
                                 }}
                               >
                                 {cover ? (
-                                  <Box component="img" src={cover} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                  <Box
+                                    component="img"
+                                    src={thumbUrl(cover, THUMB_SIZE)}
+                                    alt=""
+                                    loading="lazy"
+                                    sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                  />
                                 ) : (
                                   <ImageOutlined fontSize="small" sx={{ color: BRAND.slate }} />
                                 )}

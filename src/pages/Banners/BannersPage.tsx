@@ -29,11 +29,17 @@ import {
 } from '../../services/BannerServices/BannerTypes'
 import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
+import { thumbUrl } from '../../utils/cloudinaryUrl'
 import StatusChip from '../../components/common/StatusChip'
 import BannerFormDialog from '../../components/Banner/BannerFormDialog'
 import BannerActionsMenu from '../../components/Banner/BannerActionsMenu'
 
 type PositionFilter = BannerPosition | 'ALL'
+
+// Ô ảnh banner không vuông — truyền cả hai chiều cho thumbUrl để CDN cắt đúng
+// tỉ lệ đang hiển thị.
+const THUMB_W = 64
+const THUMB_H = 36
 
 export default function BannersPage() {
   const [search, setSearch] = useState('')
@@ -171,8 +177,8 @@ export default function BannersPage() {
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                           <Box
                             sx={{
-                              width: 64,
-                              height: 36,
+                              width: THUMB_W,
+                              height: THUMB_H,
                               borderRadius: 1.5,
                               overflow: 'hidden',
                               display: 'flex',
@@ -183,7 +189,13 @@ export default function BannersPage() {
                             }}
                           >
                             {banner.imageUrl ? (
-                              <Box component="img" src={banner.imageUrl} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              <Box
+                                component="img"
+                                src={thumbUrl(banner.imageUrl, THUMB_W, THUMB_H)}
+                                alt=""
+                                loading="lazy"
+                                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              />
                             ) : (
                               <ImageOutlined fontSize="small" sx={{ color: BRAND.slate }} />
                             )}

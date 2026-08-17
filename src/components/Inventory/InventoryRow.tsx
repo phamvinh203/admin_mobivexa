@@ -6,10 +6,13 @@ import type { InventoryVariant } from '../../services/InventoryServices/Inventor
 import { variantLabel } from '../../services/ProductServices/variantLabel'
 import { colorSwatch } from '../../utils/colorSwatch'
 import { formatCurrency } from '../../utils/currency'
+import { thumbUrl } from '../../utils/cloudinaryUrl'
 import { BRAND } from '../../config/brand'
 import StatusChip from '../common/StatusChip'
 import { chipTone } from '../common/chipTone'
 import { STOCK_STATUS_META, classifyStock } from './stockStatus'
+
+const THUMB_SIZE = 48
 
 interface InventoryRowProps {
   variant: InventoryVariant
@@ -37,8 +40,8 @@ function InventoryRow({ variant, threshold, onEdit }: InventoryRowProps) {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <Box
             sx={{
-              width: 48,
-              height: 48,
+              width: THUMB_SIZE,
+              height: THUMB_SIZE,
               borderRadius: 1.5,
               overflow: 'hidden',
               display: 'flex',
@@ -49,7 +52,13 @@ function InventoryRow({ variant, threshold, onEdit }: InventoryRowProps) {
             }}
           >
             {image ? (
-              <Box component="img" src={image} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              <Box
+                component="img"
+                src={thumbUrl(image, THUMB_SIZE)}
+                alt=""
+                loading="lazy"
+                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
             ) : (
               <ImageOutlined fontSize="small" sx={{ color: BRAND.slate }} />
             )}

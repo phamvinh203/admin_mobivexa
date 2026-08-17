@@ -24,9 +24,12 @@ import type { Category } from '../../services/CategoryServices/CategoryTypes'
 import { categoryOptionLabel, flattenTree, type CategoryNode } from '../../services/CategoryServices/categoryTree'
 import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
+import { thumbUrl } from '../../utils/cloudinaryUrl'
 import StatusChip from '../../components/common/StatusChip'
 import CategoryFormDialog from '../../components/Category/CategoryFormDialog'
 import CategoryActionsMenu from '../../components/Category/CategoryActionsMenu'
+
+const THUMB_SIZE = 36
 
 export default function CategoriesPage() {
   const [search, setSearch] = useState('')
@@ -158,8 +161,8 @@ export default function CategoriesPage() {
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: category.depth * 3 }}>
                           <Box
                             sx={{
-                              width: 36,
-                              height: 36,
+                              width: THUMB_SIZE,
+                              height: THUMB_SIZE,
                               borderRadius: 1.5,
                               overflow: 'hidden',
                               display: 'flex',
@@ -170,7 +173,13 @@ export default function CategoriesPage() {
                             }}
                           >
                             {category.imageUrl ? (
-                              <Box component="img" src={category.imageUrl} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              <Box
+                                component="img"
+                                src={thumbUrl(category.imageUrl, THUMB_SIZE)}
+                                alt=""
+                                loading="lazy"
+                                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              />
                             ) : (
                               <ImageOutlined fontSize="small" sx={{ color: BRAND.slate }} />
                             )}

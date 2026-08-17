@@ -23,9 +23,12 @@ import { getBrands } from '../../services/BrandServices/BrandServices'
 import type { Brand } from '../../services/BrandServices/BrandTypes'
 import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
+import { thumbUrl } from '../../utils/cloudinaryUrl'
 import StatusChip from '../../components/common/StatusChip'
 import BrandFormDialog from '../../components/Brand/BrandFormDialog'
 import BrandActionsMenu from '../../components/Brand/BrandActionsMenu'
+
+const THUMB_SIZE = 36
 
 export default function BrandsPage() {
   const [search, setSearch] = useState('')
@@ -145,8 +148,8 @@ export default function BrandsPage() {
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                           <Box
                             sx={{
-                              width: 36,
-                              height: 36,
+                              width: THUMB_SIZE,
+                              height: THUMB_SIZE,
                               borderRadius: 1.5,
                               overflow: 'hidden',
                               display: 'flex',
@@ -157,7 +160,13 @@ export default function BrandsPage() {
                             }}
                           >
                             {brand.logoUrl ? (
-                              <Box component="img" src={brand.logoUrl} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              <Box
+                                component="img"
+                                src={thumbUrl(brand.logoUrl, THUMB_SIZE)}
+                                alt=""
+                                loading="lazy"
+                                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              />
                             ) : (
                               <ImageOutlined fontSize="small" sx={{ color: BRAND.slate }} />
                             )}
