@@ -6,4 +6,5 @@ export const BRAND = {
   slate: '#556066',
   danger: '#D64545',
   gold: '#C89B3C',
+  blue: '#2F6FBF',
 } as const

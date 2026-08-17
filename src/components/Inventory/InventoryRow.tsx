@@ -8,6 +8,7 @@ import { colorSwatch } from '../../utils/colorSwatch'
 import { formatCurrency } from '../../utils/currency'
 import { BRAND } from '../../config/brand'
 import StatusChip from '../common/StatusChip'
+import { chipTone } from '../common/chipTone'
 import { STOCK_STATUS_META, classifyStock } from './stockStatus'
 
 interface InventoryRowProps {
@@ -107,16 +108,7 @@ function InventoryRow({ variant, threshold, onEdit }: InventoryRowProps) {
 
       <TableCell>
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-          <Chip
-            size="small"
-            label={tone.label}
-            sx={{
-              bgcolor: `${tone.color}1A`,
-              color: tone.color,
-              fontWeight: 600,
-              border: `1px solid ${tone.color}40`,
-            }}
-          />
+          <Chip size="small" label={tone.label} sx={chipTone(tone)} />
           {!variant.isActive && (
             <Tooltip title="Phiên bản đang bị ẩn khỏi cửa hàng">
               {/* StatusChip không forward ref nên Tooltip cần một phần tử bọc. */}

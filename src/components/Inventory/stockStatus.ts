@@ -1,11 +1,12 @@
 import { BRAND } from '../../config/brand'
+import type { StatusTone } from '../common/chipTone'
 import type { StockStatus } from '../../services/InventoryServices/InventoryTypes'
 
 type RealStockStatus = Exclude<StockStatus, 'all'>
 
 /** Nguồn sự thật duy nhất cho ba trạng thái tồn. Dropdown lọc, chip trên dòng và
  *  thẻ summary đều đọc từ đây nên không thể lệch nhãn hoặc lệch màu. */
-export const STOCK_STATUS_META: Record<RealStockStatus, { label: string; color: string }> = {
+export const STOCK_STATUS_META: Record<RealStockStatus, StatusTone> = {
   in_stock: { label: 'Còn hàng', color: BRAND.teal },
   low_stock: { label: 'Sắp hết', color: BRAND.gold },
   out_of_stock: { label: 'Hết hàng', color: BRAND.danger },
@@ -20,7 +21,7 @@ export function classifyStock(stock: number, threshold: number): RealStockStatus
 
 export const STOCK_STATUS_OPTIONS: { value: StockStatus; label: string }[] = [
   { value: 'all', label: 'Tất cả trạng thái' },
-  ...(Object.entries(STOCK_STATUS_META) as [RealStockStatus, { label: string }][]).map(
+  ...(Object.entries(STOCK_STATUS_META) as [RealStockStatus, StatusTone][]).map(
     ([value, meta]) => ({ value, label: meta.label }),
   ),
 ]
