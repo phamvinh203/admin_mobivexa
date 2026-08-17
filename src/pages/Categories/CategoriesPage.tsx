@@ -21,35 +21,15 @@ import {
 import { AddRounded, ImageOutlined, SearchRounded } from '@mui/icons-material'
 import { getCategories } from '../../services/CategoryServices/CategoryServices'
 import type { Category } from '../../services/CategoryServices/CategoryTypes'
+import { categoryOptionLabel, flattenTree, type CategoryNode } from '../../services/CategoryServices/categoryTree'
 import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
+import { thumbUrl } from '../../utils/cloudinaryUrl'
 import StatusChip from '../../components/common/StatusChip'
 import CategoryFormDialog from '../../components/Category/CategoryFormDialog'
 import CategoryActionsMenu from '../../components/Category/CategoryActionsMenu'
 
-interface CategoryNode extends Category {
-  depth: number
-}
-
-function flattenTree(categories: Category[]): CategoryNode[] {
-  const byParent = new Map<string | null, Category[]>()
-  for (const category of categories) {
-    const key = category.parentId ?? null
-    const siblings = byParent.get(key) ?? []
-    siblings.push(category)
-    byParent.set(key, siblings)
-  }
-
-  const result: CategoryNode[] = []
-  const walk = (parentId: string | null, depth: number) => {
-    for (const category of byParent.get(parentId) ?? []) {
-      result.push({ ...category, depth })
-      walk(category.id, depth + 1)
-    }
-  }
-  walk(null, 0)
-  return result
-}
+const THUMB_SIZE = 36
 
 export default function CategoriesPage() {
   const [search, setSearch] = useState('')
@@ -77,7 +57,7 @@ export default function CategoriesPage() {
     () =>
       tree
         .filter((category) => category.id !== editingCategory?.id)
-        .map((category) => ({ id: category.id, label: `${'— '.repeat(category.depth)}${category.name}` })),
+        .map((category) => ({ id: category.id, label: categoryOptionLabel(category) })),
     [tree, editingCategory],
   )
 
@@ -181,8 +161,8 @@ export default function CategoriesPage() {
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: category.depth * 3 }}>
                           <Box
                             sx={{
-                              width: 36,
-                              height: 36,
+                              width: THUMB_SIZE,
+                              height: THUMB_SIZE,
                               borderRadius: 1.5,
                               overflow: 'hidden',
                               display: 'flex',
@@ -193,7 +173,13 @@ export default function CategoriesPage() {
                             }}
                           >
                             {category.imageUrl ? (
-                              <Box component="img" src={category.imageUrl} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              <Box
+                                component="img"
+                                src={thumbUrl(category.imageUrl, THUMB_SIZE)}
+                                alt=""
+                                loading="lazy"
+                                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              />
                             ) : (
                               <ImageOutlined fontSize="small" sx={{ color: BRAND.slate }} />
                             )}

@@ -1,0 +1,17 @@
+/* Design token dùng chung cho toàn bộ CSS của app.
+   Bản JS/MUI tương ứng nằm ở src/config/brand.ts — sửa một bên thì sửa cả hai. */
+
+:root {
+  --brand-ink: #101316;
+  --brand-paper: #f7f9fb;
+  --brand-teal: #00bfa6;
+  --brand-teal-hover: #00a892;
+  --brand-slate: #556066;
+  --brand-danger: #d64545;
+
+  /* Chỉ dùng trong CSS, không có trong brand.ts */
+  --brand-gold: #c89b3c;
+  --brand-line: rgba(16, 19, 22, 0.14);
+  --brand-line-soft: rgba(16, 19, 22, 0.08);
+  --brand-grid-line: rgba(16, 19, 22, 0.04);
+}

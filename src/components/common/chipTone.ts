@@ -1,0 +1,18 @@
+/** Nhãn + màu của một trạng thái. Mỗi miền (tồn kho, đơn hàng, thanh toán) khai
+ *  một bảng `Record<TrạngThái, StatusTone>` làm nguồn sự thật cho nhãn và màu. */
+export interface StatusTone {
+  label: string
+  color: string
+}
+
+/** Style chip dùng chung cho mọi trạng thái nhiều mức: nền và viền pha loãng từ
+ *  chính màu trạng thái (1A ≈ 10%, 40 ≈ 25% alpha) nên chỉ cần đổi màu ở bảng
+ *  meta là chip đổi theo, không phải sửa style ở từng nơi. */
+export function chipTone(tone: StatusTone) {
+  return {
+    bgcolor: `${tone.color}1A`,
+    color: tone.color,
+    fontWeight: 600,
+    border: `1px solid ${tone.color}40`,
+  }
+}

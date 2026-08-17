@@ -13,6 +13,7 @@ import BrandsPage from '../pages/Brands/BrandsPage'
 import TagsPage from '../pages/Tags/TagsPage'
 import InventoryPage from '../pages/Inventory/InventoryPage'
 import ProductsPage from '../pages/Products/ProductsPage'
+import ProductFormPage from '../pages/Products/ProductFormPage'
 import BannersPage from '../pages/Banners/BannersPage'
 import OrdersPage from '../pages/Orders/OrdersPage'
 import PaymentsPage from '../pages/Payments/PaymentsPage'
@@ -39,7 +40,17 @@ function MainLayout() {
       <Header />
       <Box sx={{ display: 'flex', flex: 1 }}>
         <Sidebar />
-        <Box component="main" sx={{ flex: 1, minWidth: 0 }}>
+        <Box
+          component="main"
+          sx={{
+            flex: 1,
+            minWidth: 0,
+            backgroundColor: 'var(--brand-paper)',
+            backgroundImage:
+              'linear-gradient(var(--brand-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--brand-grid-line) 1px, transparent 1px)',
+            backgroundSize: '28px 28px',
+          }}
+        >
           <Outlet />
         </Box>
       </Box>
@@ -69,6 +80,8 @@ export default function AppRoutes() {
             <Route path="/tags" element={<TagsPage />} />
             <Route path="/inventory" element={<InventoryPage />} />
             <Route path="/products" element={<ProductsPage />} />
+            <Route path="/products/new" element={<ProductFormPage />} />
+            <Route path="/products/:id/edit" element={<ProductFormPage />} />
             <Route path="/banners" element={<BannersPage />} />
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
