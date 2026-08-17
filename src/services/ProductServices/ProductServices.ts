@@ -166,6 +166,20 @@ export async function updateVariant(
   return data;
 }
 
+/** Endpoint riêng cho màn tồn kho: chỉ đặt lại `stock` (số nguyên >= 0), không
+ *  đụng tới giá hay thuộc tính khác của phiên bản như updateVariant. */
+export async function updateVariantStock(
+  productId: string,
+  variantId: string,
+  stock: number,
+): Promise<VariantMutationResponse> {
+  const { data } = await axiosInstance.patch<VariantMutationResponse>(
+    `/admin/products/${productId}/variants/${variantId}/stock`,
+    { stock },
+  );
+  return data;
+}
+
 export async function deleteVariant(
   productId: string,
   variantId: string,

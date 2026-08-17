@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { VariantInput } from '../../services/ProductServices/ProductTypes'
+import { COLOR_DATALIST_ID, COLOR_NAMES } from '../../utils/colorSwatch'
 import { formatCurrency } from '../../utils/currency'
 import { buildSku } from '../../utils/productCode'
 import { Field, Switch } from './formPrimitives'
@@ -116,7 +117,14 @@ function VariantFields({ row, onPatch, onCommit }: { row: VariantInput; onPatch:
       </Field>
 
       <Field label="Màu sắc">
-        <input className="pf-input" value={row.color ?? ''} onChange={(e) => onPatch({ color: e.target.value })} onBlur={onCommit} />
+        {/* list: gợi ý tên màu chuẩn để trang tồn kho tra ra chấm màu; vẫn gõ tự do được. */}
+        <input
+          className="pf-input"
+          list={COLOR_DATALIST_ID}
+          value={row.color ?? ''}
+          onChange={(e) => onPatch({ color: e.target.value })}
+          onBlur={onCommit}
+        />
       </Field>
 
       <Field label="Bộ nhớ">
@@ -289,6 +297,13 @@ export default function ProductVariantsEditor({
 
   return (
     <div>
+      {/* Khai một lần cho cả trình soạn: id phải là duy nhất trong DOM. */}
+      <datalist id={COLOR_DATALIST_ID}>
+        {COLOR_NAMES.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+
       <div className="pf-variant-list">
         {variants.map((variant, index) => (
           <SavedVariantRow
