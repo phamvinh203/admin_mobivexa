@@ -22,12 +22,23 @@ interface SyncSePayDialogProps {
 
 /** Đồng bộ là thao tác có tác dụng phụ thật: giao dịch kéo về có thể khớp đơn và
  *  đánh dấu đơn đã thanh toán. Nên hỏi trước thay vì bấm phát chạy luôn. */
+/** Trần mặc định của backend khi client không truyền `limit` (payment.service). */
+const SYNC_FETCH_CAP = 50
+
 export default function SyncSePayDialog({ open, onClose }: SyncSePayDialogProps) {
   const queryClient = useQueryClient()
 
   const mutation = useMutation({
     mutationFn: syncFromSePay,
     onSuccess: (res) => {
+      // Client không truyền limit nên backend lấy tối đa 50 giao dịch gần nhất. Chạm
+      // đúng trần gần như chắc chắn là còn giao dịch cũ hơn chưa kéo về — mà dòng
+      // "lấy về 50" tự nó đọc như một lần chạy đã quét hết.
+      if (res.fetched >= SYNC_FETCH_CAP) {
+        toast.warning(
+          `Đã chạm giới hạn ${SYNC_FETCH_CAP} giao dịch mỗi lần đồng bộ — có thể còn giao dịch cũ hơn chưa được kéo về.`,
+        )
+      }
       toast.success(
         `${res.message}: lấy về ${res.fetched}, khớp đơn ${res.matched}, chưa gán ${res.unmatched}, ` +
           `bỏ qua ${res.ignored}, trùng ${res.duplicate}`,
@@ -38,7 +49,15 @@ export default function SyncSePayDialog({ open, onClose }: SyncSePayDialogProps)
   })
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog
+      open={open}
+      onClose={mutation.isPending ? undefined : onClose}
+      maxWidth="xs"
+      fullWidth
+      // Không dọn thì lần mở sau vẫn hiện Alert đỏ của lần đồng bộ hỏng trước đó,
+      // kể cả khi nguyên nhân đã được khắc phục.
+      slotProps={{ transition: { onExited: () => mutation.reset() } }}
+    >
       <DialogTitle>Đồng bộ giao dịch từ SePay?</DialogTitle>
 
       <DialogContent>
@@ -62,7 +81,7 @@ export default function SyncSePayDialog({ open, onClose }: SyncSePayDialogProps)
       </DialogContent>
 
       <DialogActions sx={{ px: 3, py: 2 }}>
-        <Button onClick={onClose} sx={{ textTransform: 'none', color: BRAND.slate }}>
+        <Button onClick={onClose} disabled={mutation.isPending} sx={{ textTransform: 'none', color: BRAND.slate }}>
           Đóng
         </Button>
         <Button

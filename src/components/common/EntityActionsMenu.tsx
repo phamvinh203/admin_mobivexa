@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip } from '@mui/material'
+import type { ReactNode } from 'react'
+import { Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material'
 import {
   MoreVertOutlined,
   EditOutlined,
@@ -8,6 +8,7 @@ import {
   DeleteOutlineRounded,
 } from '@mui/icons-material'
 import type { useToggleDeleteMutations } from '../../utils/useToggleDeleteMutations'
+import { useMenuAnchor } from '../../utils/useMenuAnchor'
 import { BRAND } from '../../config/brand'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog'
 
@@ -37,49 +38,15 @@ export default function EntityActionsMenu({
   renderExtraItems,
 }: EntityActionsMenuProps) {
   const { statusMutation, deleteMutation, confirmDelete, setConfirmDelete } = mutations
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
-  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null)
-
-  const closeMenu = () => setAnchorEl(null)
-
-  /** Đóng menu trước, chạy hành động sau. Khi menu đóng, MUI trả focus về nút "⋮"; nếu một Dialog
-   *  mở ngay trong cùng nhịp render thì nút đang giữ focus lại nằm trong vùng Dialog đặt
-   *  `aria-hidden` — trình duyệt chặn và cảnh báo a11y. Đợi transition đóng xong thì tránh được. */
-  const runAfterClose = (action: () => void) => {
-    setPendingAction(() => action)
-    setAnchorEl(null)
-  }
-
-  const flushPendingAction = () => {
-    pendingAction?.()
-    setPendingAction(null)
-  }
-
-  const deleteItem = (
-    <MenuItem
-      disabled={Boolean(deleteBlockedReason)}
-      onClick={() => runAfterClose(() => setConfirmDelete(true))}
-      sx={{ color: BRAND.danger }}
-    >
-      <ListItemIcon>
-        <DeleteOutlineRounded fontSize="small" sx={{ color: BRAND.danger }} />
-      </ListItemIcon>
-      <ListItemText>{deleteLabel}</ListItemText>
-    </MenuItem>
-  )
+  const { anchorEl, isOpen, openMenu, closeMenu, runAfterClose, menuSlotProps } = useMenuAnchor()
 
   return (
     <>
-      <IconButton size="small" onClick={(e) => setAnchorEl(e.currentTarget)}>
+      <IconButton size="small" onClick={(e) => openMenu(e.currentTarget)}>
         <MoreVertOutlined fontSize="small" />
       </IconButton>
 
-      <Menu
-        anchorEl={anchorEl}
-        open={Boolean(anchorEl)}
-        onClose={closeMenu}
-        slotProps={{ transition: { onExited: flushPendingAction } }}
-      >
+      <Menu anchorEl={anchorEl} open={isOpen} onClose={closeMenu} slotProps={menuSlotProps}>
         <MenuItem onClick={() => runAfterClose(onEdit)}>
           <ListItemIcon>
             <EditOutlined fontSize="small" />
@@ -98,14 +65,19 @@ export default function EntityActionsMenu({
 
         <Divider />
 
-        {deleteBlockedReason ? (
-          // MenuItem bị disabled không nhận sự kiện chuột nên Tooltip cần một phần tử bọc ngoài.
-          <Tooltip title={deleteBlockedReason} placement="left">
-            <span>{deleteItem}</span>
-          </Tooltip>
-        ) : (
-          deleteItem
-        )}
+        {/* Lý do khoá nằm ngay trong MenuItem chứ không phải Tooltip bọc <span>: <span>
+            chen giữa role="menu" và role="menuitem" là phá quan hệ ARIA, còn Tooltip thì
+            gắn aria-label lên chính cái <span> (role=generic) nên bị bỏ qua hoàn toàn. */}
+        <MenuItem
+          disabled={Boolean(deleteBlockedReason)}
+          onClick={() => runAfterClose(() => setConfirmDelete(true))}
+          sx={{ color: BRAND.danger, maxWidth: 320, whiteSpace: 'normal' }}
+        >
+          <ListItemIcon>
+            <DeleteOutlineRounded fontSize="small" sx={{ color: BRAND.danger }} />
+          </ListItemIcon>
+          <ListItemText primary={deleteLabel} secondary={deleteBlockedReason} />
+        </MenuItem>
       </Menu>
 
       <ConfirmDeleteDialog

@@ -12,13 +12,17 @@ interface ConfirmDeleteDialogProps {
 
 export default function ConfirmDeleteDialog({ open, title, description, pending, onConfirm, onCancel }: ConfirmDeleteDialogProps) {
   return (
-    <Dialog open={open} onClose={onCancel}>
+    // Đang xoá thì không cho đóng: request không huỷ được, đóng dialog chỉ khiến
+    // dòng biến mất sau đó mà người dùng tưởng mình đã kịp huỷ.
+    <Dialog open={open} onClose={pending ? undefined : onCancel}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <DialogContentText>{description}</DialogContentText>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onCancel}>Huỷ</Button>
+        <Button onClick={onCancel} disabled={pending}>
+          Huỷ
+        </Button>
         <Button color="error" variant="contained" disabled={pending} onClick={onConfirm}>
           Xoá
         </Button>

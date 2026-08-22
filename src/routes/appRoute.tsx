@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { lazy, Suspense, type ReactElement } from 'react'
 import { BrowserRouter, Routes, Route, Outlet, Navigate } from 'react-router-dom'
 import { Box } from '@mui/material'
 import Header from '../components/common/Header'
@@ -13,12 +13,16 @@ import BrandsPage from '../pages/Brands/BrandsPage'
 import TagsPage from '../pages/Tags/TagsPage'
 import InventoryPage from '../pages/Inventory/InventoryPage'
 import ProductsPage from '../pages/Products/ProductsPage'
-import ProductFormPage from '../pages/Products/ProductFormPage'
 import BannersPage from '../pages/Banners/BannersPage'
 import OrdersPage from '../pages/Orders/OrdersPage'
 import PaymentsPage from '../pages/Payments/PaymentsPage'
 import ReviewsPage from '../pages/Reviews/ReviewsPage'
+import Loading from '../components/common/Loading'
 import { isAuthenticated } from '../utils/auth'
+
+// Trang này kéo theo cả TipTap/ProseMirror (~110KB gzip) mà phần lớn phiên làm việc
+// không mở tới — tải riêng thay vì nhét vào bundle khởi động của mọi route.
+const ProductFormPage = lazy(() => import('../pages/Products/ProductFormPage'))
 
 function RequireAuth() {
   if (!isAuthenticated()) {
@@ -51,7 +55,9 @@ function MainLayout() {
             backgroundSize: '28px 28px',
           }}
         >
-          <Outlet />
+          <Suspense fallback={<Loading fullScreen={false} />}>
+            <Outlet />
+          </Suspense>
         </Box>
       </Box>
       <Footer />

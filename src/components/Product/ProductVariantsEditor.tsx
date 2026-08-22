@@ -40,7 +40,15 @@ function isSameVariant(a: VariantInput, b: VariantInput): boolean {
   return EDITABLE_KEYS.every((key) => (a[key] ?? '') === (b[key] ?? ''))
 }
 
-type PatchFn = (patch: Partial<VariantInput>, commitNow?: boolean) => void
+type PatchFn = (patch: Partial<VariantInput>) => void
+
+/** Cùng ràng buộc với validator ở backend. Trả message để vừa hiện lỗi tại ô nhập,
+ *  vừa chặn commit — trước đây ô có hiện đỏ nhưng vẫn gửi lên và lưu được. */
+function variantPriceError(row: VariantInput): string | null {
+  if (!(row.originalPrice > 0)) return 'Giá gốc phải lớn hơn 0'
+  if (row.salePrice > row.originalPrice) return 'Giá bán không được lớn hơn giá gốc'
+  return null
+}
 
 /** State của một dòng, kèm cơ chế tự điền SKU từ tên sản phẩm + màu + dung lượng.
  *  Giống slug: chỉ tự điền cho tới khi người dùng gõ tay vào ô SKU. Dòng đã có
@@ -81,7 +89,7 @@ function useVariantRow(initial: VariantRow, productName: string, onLocalChange?:
     changeRef.current?.({ ...current, sku })
   }, [productName])
 
-  return { row, setRow, patch, skuTouchedRef }
+  return { row, setRow, patch }
 }
 
 function VariantSummary({ row, index }: { row: VariantInput; index: number }) {
@@ -102,6 +110,7 @@ function VariantSummary({ row, index }: { row: VariantInput; index: number }) {
 }
 
 function VariantFields({ row, onPatch, onCommit }: { row: VariantInput; onPatch: PatchFn; onCommit: () => void }) {
+  const originalInvalid = !(row.originalPrice > 0)
   const priceInvalid = row.salePrice > row.originalPrice
 
   return (
@@ -135,9 +144,9 @@ function VariantFields({ row, onPatch, onCommit }: { row: VariantInput; onPatch:
         <input className="pf-input" value={row.ram ?? ''} onChange={(e) => onPatch({ ram: e.target.value })} onBlur={onCommit} />
       </Field>
 
-      <Field label="Giá gốc" required>
+      <Field label="Giá gốc" required error={originalInvalid ? 'Phải lớn hơn 0' : undefined}>
         <input
-          className="pf-input"
+          className={`pf-input ${originalInvalid ? 'has-error' : ''}`}
           type="number"
           min={0}
           value={row.originalPrice}
@@ -194,12 +203,16 @@ function SavedVariantRow({ variant, index, mode, productName, canRemove, onEdit,
 
   useEffect(() => setRow(variant), [variant, setRow])
 
-  const patchAndCommit: PatchFn = (values, commitNow = false) => {
+  const patchAndCommit = (values: Partial<VariantInput>, commitNow = false) => {
     patch(values)
-    if (commitNow && mode === 'edit') onEdit(index, { ...row, ...values })
+    const next = { ...row, ...values }
+    if (commitNow && mode === 'edit' && !variantPriceError(next)) onEdit(index, next)
   }
 
   const commit = () => {
+    // Giá sai thì giữ nguyên ở local: ô nhập đã hiện lỗi, để người dùng sửa rồi
+    // rời ô lần nữa. Gửi lên sẽ bị backend trả 400 và toast đỏ ngay giữa lúc đang gõ.
+    if (variantPriceError(row)) return
     if (mode === 'edit' && !isSameVariant(row, variant)) onEdit(index, row)
   }
 

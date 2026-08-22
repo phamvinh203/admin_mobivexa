@@ -24,19 +24,20 @@ import { getReviews } from '../../services/ReviewServices/ReviewServices'
 import type { AdminReview, ReviewStatus } from '../../services/ReviewServices/ReviewTypes'
 import {
   RATING_OPTIONS,
-  REVIEW_STATUSES,
+  REVIEW_FILTER_STATUSES,
   REVIEW_STATUS_META,
 } from '../../components/Review/reviewStatus'
 import ReviewRow from '../../components/Review/ReviewRow'
 import ReviewReplyDialog from '../../components/Review/ReviewReplyDialog'
 import { BRAND } from '../../config/brand'
+import { useTablePagination } from '../../utils/useTablePagination'
 
 type StatusFilter = ReviewStatus | 'ALL'
 type RatingFilter = (typeof RATING_OPTIONS)[number] | 'ALL'
 
 export default function ReviewsPage() {
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(20)
+  const { page, setPage, rowsPerPage, changeRowsPerPage, resetToFirstPage, clampTo } =
+    useTablePagination(20)
   const [replying, setReplying] = useState<AdminReview | null>(null)
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
@@ -55,7 +56,9 @@ export default function ReviewsPage() {
   })
 
   const reviews = data?.reviews ?? []
-  const resetToFirstPage = () => setPage(0)
+  // Danh sách co lại (xoá/lọc/gán xong) có thể bỏ lại trang đang đứng ở ngoài
+  // vùng dữ liệu — kéo về trang cuối hợp lệ thay vì hiện bảng rỗng.
+  clampTo(data?.pagination.total)
 
   return (
     <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 } }}>
@@ -81,7 +84,7 @@ export default function ReviewsPage() {
           sx={{ minWidth: { xs: '100%', sm: 180 } }}
         >
           <MenuItem value="ALL">Tất cả trạng thái</MenuItem>
-          {REVIEW_STATUSES.map((status) => (
+          {REVIEW_FILTER_STATUSES.map((status) => (
             <MenuItem key={status} value={status}>
               {REVIEW_STATUS_META[status].label}
             </MenuItem>
@@ -164,10 +167,7 @@ export default function ReviewsPage() {
                 page={page}
                 onPageChange={(_, newPage) => setPage(newPage)}
                 rowsPerPage={rowsPerPage}
-                onRowsPerPageChange={(e) => {
-                  setRowsPerPage(parseInt(e.target.value, 10))
-                  resetToFirstPage()
-                }}
+                onRowsPerPageChange={(e) => changeRowsPerPage(parseInt(e.target.value, 10))}
                 rowsPerPageOptions={[10, 20, 50]}
                 labelRowsPerPage="Số dòng/trang"
                 labelDisplayedRows={({ from, to, count }) => `${from}–${to} trên ${count}`}

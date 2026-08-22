@@ -18,16 +18,16 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { AddRounded, ImageOutlined, SearchRounded } from '@mui/icons-material'
+import { AddRounded, SearchRounded } from '@mui/icons-material'
 import { getCategories } from '../../services/CategoryServices/CategoryServices'
 import type { Category } from '../../services/CategoryServices/CategoryTypes'
-import { categoryOptionLabel, flattenTree, type CategoryNode } from '../../services/CategoryServices/categoryTree'
+import { categoryOptionLabel, flattenTree, subtreeIds, type CategoryNode } from '../../services/CategoryServices/categoryTree'
 import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
-import { thumbUrl } from '../../utils/cloudinaryUrl'
 import StatusChip from '../../components/common/StatusChip'
 import CategoryFormDialog from '../../components/Category/CategoryFormDialog'
 import CategoryActionsMenu from '../../components/Category/CategoryActionsMenu'
+import Thumb from '../../components/common/Thumb'
 
 const THUMB_SIZE = 36
 
@@ -41,7 +41,9 @@ export default function CategoriesPage() {
     queryFn: getCategories,
   })
 
-  const categories = data?.categories ?? []
+  // `?? []` tạo mảng mới mỗi render, làm ba useMemo bên dưới chạy lại vô ích —
+  // giữ nguyên identity khi query chưa đổi.
+  const categories = useMemo(() => data?.categories ?? [], [data])
   const tree = useMemo(() => flattenTree(categories), [categories])
 
   const rows = useMemo<CategoryNode[]>(() => {
@@ -53,13 +55,14 @@ export default function CategoriesPage() {
       .map((category) => ({ ...category, depth: 0 }))
   }, [categories, search, tree])
 
-  const parentOptions = useMemo(
-    () =>
-      tree
-        .filter((category) => category.id !== editingCategory?.id)
-        .map((category) => ({ id: category.id, label: categoryOptionLabel(category) })),
-    [tree, editingCategory],
-  )
+  const parentOptions = useMemo(() => {
+    // Loại chính nó VÀ toàn bộ nhánh con: gán cha là con cháu của mình sẽ tạo chu
+    // trình, và khi đó cả nhánh biến mất khỏi mọi chỗ duyệt cây từ gốc xuống.
+    const blocked = editingCategory ? subtreeIds(categories, editingCategory.id) : new Set<string>()
+    return tree
+      .filter((category) => !blocked.has(category.id))
+      .map((category) => ({ id: category.id, label: categoryOptionLabel(category) }))
+  }, [tree, categories, editingCategory])
 
   const handleAdd = () => {
     setEditingCategory(null)
@@ -159,31 +162,7 @@ export default function CategoriesPage() {
                     <TableRow key={category.id} hover>
                       <TableCell>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: category.depth * 3 }}>
-                          <Box
-                            sx={{
-                              width: THUMB_SIZE,
-                              height: THUMB_SIZE,
-                              borderRadius: 1.5,
-                              overflow: 'hidden',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              bgcolor: 'rgba(16, 19, 22, 0.04)',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {category.imageUrl ? (
-                              <Box
-                                component="img"
-                                src={thumbUrl(category.imageUrl, THUMB_SIZE)}
-                                alt=""
-                                loading="lazy"
-                                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                              />
-                            ) : (
-                              <ImageOutlined fontSize="small" sx={{ color: BRAND.slate }} />
-                            )}
-                          </Box>
+                          <Thumb url={category.imageUrl} width={THUMB_SIZE} />
                           <Box>
                             <Typography variant="body2" sx={{ fontWeight: 600, color: BRAND.ink }}>
                               {category.name}

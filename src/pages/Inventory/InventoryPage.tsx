@@ -37,6 +37,7 @@ import InventoryRow from '../../components/Inventory/InventoryRow'
 import StockUpdateDialog from '../../components/Inventory/StockUpdateDialog'
 import SummaryCard from '../../components/common/SummaryCard'
 import { STOCK_STATUS_META, STOCK_STATUS_OPTIONS } from '../../components/Inventory/stockStatus'
+import { useTablePagination } from '../../utils/useTablePagination'
 
 function SummaryCards({ summary, threshold }: { summary: InventorySummary; threshold: number }) {
   return (
@@ -66,8 +67,8 @@ function SummaryCards({ summary, threshold }: { summary: InventorySummary; thres
 }
 
 export default function InventoryPage() {
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(20)
+  const { page, setPage, rowsPerPage, changeRowsPerPage, resetToFirstPage, clampTo } =
+    useTablePagination(20)
 
   const [search, setSearch] = useState('')
   // Trim trước khi vào queryKey: "abc" và "abc " gửi cùng một request, không nên
@@ -82,7 +83,7 @@ export default function InventoryPage() {
 
   const [editing, setEditing] = useState<InventoryVariant | null>(null)
 
-  const { data: brandsData } = useQuery({ queryKey: ['brands'], queryFn: getBrands })
+  const { data: brandsData, isError: isBrandsError } = useQuery({ queryKey: ['brands'], queryFn: getBrands })
   const brands = brandsData?.brands ?? []
 
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
@@ -100,7 +101,9 @@ export default function InventoryPage() {
   })
 
   const variants = data?.variants ?? []
-  const resetToFirstPage = () => setPage(0)
+  // Danh sách co lại (xoá/lọc/gán xong) có thể bỏ lại trang đang đứng ở ngoài
+  // vùng dữ liệu — kéo về trang cuối hợp lệ thay vì hiện bảng rỗng.
+  clampTo(data?.pagination.total)
 
   return (
     <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 } }}>
@@ -166,6 +169,12 @@ export default function InventoryPage() {
           sx={{ minWidth: { xs: '100%', sm: 170 } }}
         >
           <MenuItem value="ALL">Tất cả thương hiệu</MenuItem>
+          {/* Không báo gì thì danh sách rỗng trông hệt như "cửa hàng chưa có thương hiệu nào". */}
+          {isBrandsError && (
+            <MenuItem value="ALL" disabled>
+              Không tải được danh sách thương hiệu
+            </MenuItem>
+          )}
           {brands.map((b) => (
             <MenuItem key={b.id} value={b.slug}>
               {b.name}
@@ -249,10 +258,7 @@ export default function InventoryPage() {
                 page={page}
                 onPageChange={(_, newPage) => setPage(newPage)}
                 rowsPerPage={rowsPerPage}
-                onRowsPerPageChange={(e) => {
-                  setRowsPerPage(parseInt(e.target.value, 10))
-                  resetToFirstPage()
-                }}
+                onRowsPerPageChange={(e) => changeRowsPerPage(parseInt(e.target.value, 10))}
                 rowsPerPageOptions={[20, 50, 100]}
                 labelRowsPerPage="Số dòng/trang"
                 labelDisplayedRows={({ from, to, count }) => `${from}–${to} trên ${count}`}

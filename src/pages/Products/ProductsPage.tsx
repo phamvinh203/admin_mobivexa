@@ -22,7 +22,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { AddRounded, ImageOutlined, SearchRounded, StarRounded } from '@mui/icons-material'
+import { AddRounded, SearchRounded, StarRounded } from '@mui/icons-material'
 import { getProducts } from '../../services/ProductServices/ProductServices'
 import { SORT_OPTIONS, type ProductListItem, type ProductVariant } from '../../services/ProductServices/ProductTypes'
 import { getCategories } from '../../services/CategoryServices/CategoryServices'
@@ -31,10 +31,11 @@ import { getBrands } from '../../services/BrandServices/BrandServices'
 import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
 import { formatCurrency } from '../../utils/currency'
-import { thumbUrl } from '../../utils/cloudinaryUrl'
 import { useDebouncedValue } from '../../utils/useDebouncedValue'
 import StatusChip from '../../components/common/StatusChip'
 import ProductActionsMenu from '../../components/Product/ProductActionsMenu'
+import Thumb from '../../components/common/Thumb'
+import { useTablePagination } from '../../utils/useTablePagination'
 
 type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE'
 type FeaturedFilter = 'ALL' | 'FEATURED' | 'NOT_FEATURED'
@@ -55,8 +56,8 @@ function totalStock(variants: ProductVariant[]): number {
 
 export default function ProductsPage() {
   const navigate = useNavigate()
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(20)
+  const { page, setPage, rowsPerPage, changeRowsPerPage, resetToFirstPage, clampTo } =
+    useTablePagination(20)
 
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search, 400)
@@ -89,8 +90,10 @@ export default function ProductsPage() {
   })
 
   const products = data?.products ?? []
+  // Danh sách co lại (xoá/lọc/gán xong) có thể bỏ lại trang đang đứng ở ngoài
+  // vùng dữ liệu — kéo về trang cuối hợp lệ thay vì hiện bảng rỗng.
+  clampTo(data?.pagination.total)
 
-  const resetToFirstPage = () => setPage(0)
 
   return (
     <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 } }}>
@@ -276,31 +279,7 @@ export default function ProductsPage() {
                         <TableRow key={product.id} hover>
                           <TableCell>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                              <Box
-                                sx={{
-                                  width: THUMB_SIZE,
-                                  height: THUMB_SIZE,
-                                  borderRadius: 1.5,
-                                  overflow: 'hidden',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  bgcolor: 'rgba(16, 19, 22, 0.04)',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {cover ? (
-                                  <Box
-                                    component="img"
-                                    src={thumbUrl(cover, THUMB_SIZE)}
-                                    alt=""
-                                    loading="lazy"
-                                    sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                  />
-                                ) : (
-                                  <ImageOutlined fontSize="small" sx={{ color: BRAND.slate }} />
-                                )}
-                              </Box>
+                              <Thumb url={cover} width={THUMB_SIZE} />
                               <Box>
                                 <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                                   <Typography variant="body2" sx={{ fontWeight: 600, color: BRAND.ink }}>
@@ -348,10 +327,7 @@ export default function ProductsPage() {
                 page={page}
                 onPageChange={(_, newPage) => setPage(newPage)}
                 rowsPerPage={rowsPerPage}
-                onRowsPerPageChange={(e) => {
-                  setRowsPerPage(parseInt(e.target.value, 10))
-                  resetToFirstPage()
-                }}
+                onRowsPerPageChange={(e) => changeRowsPerPage(parseInt(e.target.value, 10))}
                 rowsPerPageOptions={[12, 20, 50]}
                 labelRowsPerPage="Số dòng/trang"
                 labelDisplayedRows={({ from, to, count }) => `${from}–${to} trên ${count}`}

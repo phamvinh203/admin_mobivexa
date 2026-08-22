@@ -40,14 +40,15 @@ import OrderRow from '../../components/Order/OrderRow'
 import OrderDetailDialog from '../../components/Order/OrderDetailDialog'
 import { BRAND } from '../../config/brand'
 import { useDebouncedValue } from '../../utils/useDebouncedValue'
+import { useTablePagination } from '../../utils/useTablePagination'
 
 type StatusFilter = OrderStatus | 'ALL'
 type PaymentStatusFilter = PaymentStatus | 'ALL'
 type PaymentMethodFilter = PaymentMethod | 'ALL'
 
 export default function OrdersPage() {
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(20)
+  const { page, setPage, rowsPerPage, changeRowsPerPage, resetToFirstPage, clampTo } =
+    useTablePagination(20)
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
 
   const [search, setSearch] = useState('')
@@ -88,7 +89,9 @@ export default function OrdersPage() {
   })
 
   const orders = data?.orders ?? []
-  const resetToFirstPage = () => setPage(0)
+  // Danh sách co lại (xoá/lọc/gán xong) có thể bỏ lại trang đang đứng ở ngoài
+  // vùng dữ liệu — kéo về trang cuối hợp lệ thay vì hiện bảng rỗng.
+  clampTo(data?.pagination.total)
   const hasFilter =
     Boolean(search) ||
     statusFilter !== 'ALL' ||
@@ -285,10 +288,7 @@ export default function OrdersPage() {
                 page={page}
                 onPageChange={(_, newPage) => setPage(newPage)}
                 rowsPerPage={rowsPerPage}
-                onRowsPerPageChange={(e) => {
-                  setRowsPerPage(parseInt(e.target.value, 10))
-                  resetToFirstPage()
-                }}
+                onRowsPerPageChange={(e) => changeRowsPerPage(parseInt(e.target.value, 10))}
                 rowsPerPageOptions={[10, 20, 50]}
                 labelRowsPerPage="Số dòng/trang"
                 labelDisplayedRows={({ from, to, count }) => `${from}–${to} trên ${count}`}

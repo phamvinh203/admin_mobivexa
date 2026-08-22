@@ -23,7 +23,38 @@ export function flattenTree(categories: Category[]): CategoryNode[] {
     }
   }
   walk(null, 0)
+
+  // Danh mục không tới được từ gốc — parentId trỏ vào bản ghi đã mất, hoặc dữ liệu
+  // cũ còn sót chu trình cha/con — vẫn phải hiện ra. Rơi khỏi bảng thì admin không
+  // còn đường nào sửa lại chúng.
+  if (result.length < categories.length) {
+    const shown = new Set(result.map((node) => node.id))
+    for (const category of categories) {
+      if (!shown.has(category.id)) result.push({ ...category, depth: 0 })
+    }
+  }
+
   return result
+}
+
+/** Id của `rootId` và toàn bộ nhánh con bên dưới nó. Dùng để loại khỏi dropdown
+ *  "danh mục cha": chọn con cháu của chính mình sẽ tạo chu trình. */
+export function subtreeIds(categories: Category[], rootId: string): Set<string> {
+  const childrenOf = new Map<string, string[]>()
+  for (const category of categories) {
+    if (!category.parentId) continue
+    childrenOf.set(category.parentId, [...(childrenOf.get(category.parentId) ?? []), category.id])
+  }
+
+  const ids = new Set<string>()
+  const stack = [rootId]
+  while (stack.length > 0) {
+    const id = stack.pop() as string
+    if (ids.has(id)) continue // dữ liệu lỗi có chu trình cũng không làm treo vòng lặp
+    ids.add(id)
+    stack.push(...(childrenOf.get(id) ?? []))
+  }
+  return ids
 }
 
 /** Nhãn cho dropdown: thụt vào theo cấp để nhìn ra quan hệ cha/con.

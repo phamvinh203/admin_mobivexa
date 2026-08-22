@@ -18,15 +18,15 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { AddRounded, ImageOutlined, SearchRounded } from '@mui/icons-material'
+import { AddRounded, SearchRounded } from '@mui/icons-material'
 import { getBrands } from '../../services/BrandServices/BrandServices'
 import type { Brand } from '../../services/BrandServices/BrandTypes'
 import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
-import { thumbUrl } from '../../utils/cloudinaryUrl'
 import StatusChip from '../../components/common/StatusChip'
 import BrandFormDialog from '../../components/Brand/BrandFormDialog'
 import BrandActionsMenu from '../../components/Brand/BrandActionsMenu'
+import Thumb from '../../components/common/Thumb'
 
 const THUMB_SIZE = 36
 
@@ -146,31 +146,7 @@ export default function BrandsPage() {
                     <TableRow key={brand.id} hover>
                       <TableCell>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                          <Box
-                            sx={{
-                              width: THUMB_SIZE,
-                              height: THUMB_SIZE,
-                              borderRadius: 1.5,
-                              overflow: 'hidden',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              bgcolor: 'rgba(16, 19, 22, 0.04)',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {brand.logoUrl ? (
-                              <Box
-                                component="img"
-                                src={thumbUrl(brand.logoUrl, THUMB_SIZE)}
-                                alt=""
-                                loading="lazy"
-                                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                              />
-                            ) : (
-                              <ImageOutlined fontSize="small" sx={{ color: BRAND.slate }} />
-                            )}
-                          </Box>
+                          <Thumb url={brand.logoUrl} width={THUMB_SIZE} />
                           <Box>
                             <Typography variant="body2" sx={{ fontWeight: 600, color: BRAND.ink }}>
                               {brand.name}

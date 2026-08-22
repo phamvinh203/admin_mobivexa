@@ -19,6 +19,7 @@ import { ALL_ROLES, ROLE_LABEL, type User, type ManagedUserRole } from '../../se
 import { getApiErrorMessage } from '../../utils/apiError'
 import { BRAND } from '../../config/brand'
 import ConfirmDeleteDialog from '../common/ConfirmDeleteDialog'
+import { useMenuAnchor } from '../../utils/useMenuAnchor'
 
 const ROLE_ICON: Record<ManagedUserRole, ComponentType<SvgIconProps>> = {
   ADMIN: AdminPanelSettingsOutlined,
@@ -32,7 +33,6 @@ interface UserActionsMenuProps {
 }
 
 export default function UserActionsMenu({ user, onViewDetail }: UserActionsMenuProps) {
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const queryClient = useQueryClient()
 
@@ -72,20 +72,17 @@ export default function UserActionsMenu({ user, onViewDetail }: UserActionsMenuP
     },
   })
 
-  const closeMenu = () => setAnchorEl(null)
+  const { anchorEl, isOpen, openMenu, closeMenu, runAfterClose, menuSlotProps } = useMenuAnchor()
 
   return (
     <>
-      <IconButton size="small" onClick={(e) => setAnchorEl(e.currentTarget)}>
+      <IconButton size="small" onClick={(e) => openMenu(e.currentTarget)}>
         <MoreVertOutlined fontSize="small" />
       </IconButton>
 
-      <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={closeMenu}>
+      <Menu anchorEl={anchorEl} open={isOpen} onClose={closeMenu} slotProps={menuSlotProps}>
         <MenuItem
-          onClick={() => {
-            closeMenu()
-            onViewDetail(user.id)
-          }}
+          onClick={() => runAfterClose(() => onViewDetail(user.id))}
         >
           <ListItemIcon>
             <VisibilityOutlined fontSize="small" />
@@ -101,10 +98,7 @@ export default function UserActionsMenu({ user, onViewDetail }: UserActionsMenuP
             <MenuItem
               key={role}
               disabled={roleMutation.isPending}
-              onClick={() => {
-                closeMenu()
-                roleMutation.mutate(role)
-              }}
+              onClick={() => runAfterClose(() => roleMutation.mutate(role))}
             >
               <ListItemIcon>
                 <RoleIcon fontSize="small" />
@@ -118,10 +112,7 @@ export default function UserActionsMenu({ user, onViewDetail }: UserActionsMenuP
 
         <MenuItem
           disabled={statusMutation.isPending}
-          onClick={() => {
-            closeMenu()
-            statusMutation.mutate(!user.isActive)
-          }}
+          onClick={() => runAfterClose(() => statusMutation.mutate(!user.isActive))}
         >
           <ListItemIcon>
             {user.isActive ? <LockOutlined fontSize="small" /> : <LockOpenOutlined fontSize="small" />}
@@ -132,10 +123,7 @@ export default function UserActionsMenu({ user, onViewDetail }: UserActionsMenuP
         <Divider />
 
         <MenuItem
-          onClick={() => {
-            closeMenu()
-            setConfirmDelete(true)
-          }}
+          onClick={() => runAfterClose(() => setConfirmDelete(true))}
           sx={{ color: BRAND.danger }}
         >
           <ListItemIcon>

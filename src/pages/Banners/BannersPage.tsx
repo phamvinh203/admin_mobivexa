@@ -19,7 +19,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { AddRounded, ImageOutlined, SearchRounded } from '@mui/icons-material'
+import { AddRounded, SearchRounded } from '@mui/icons-material'
 import { getBanners } from '../../services/BannerServices/BannerServices'
 import {
   ALL_BANNER_POSITIONS,
@@ -29,14 +29,14 @@ import {
 } from '../../services/BannerServices/BannerTypes'
 import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
-import { thumbUrl } from '../../utils/cloudinaryUrl'
 import StatusChip from '../../components/common/StatusChip'
 import BannerFormDialog from '../../components/Banner/BannerFormDialog'
 import BannerActionsMenu from '../../components/Banner/BannerActionsMenu'
+import Thumb from '../../components/common/Thumb'
 
 type PositionFilter = BannerPosition | 'ALL'
 
-// Ô ảnh banner không vuông — truyền cả hai chiều cho thumbUrl để CDN cắt đúng
+// Ô ảnh banner không vuông — truyền cả hai chiều cho Thumb để CDN cắt đúng
 // tỉ lệ đang hiển thị.
 const THUMB_W = 64
 const THUMB_H = 36
@@ -175,31 +175,7 @@ export default function BannersPage() {
                     <TableRow key={banner.id} hover>
                       <TableCell>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                          <Box
-                            sx={{
-                              width: THUMB_W,
-                              height: THUMB_H,
-                              borderRadius: 1.5,
-                              overflow: 'hidden',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              bgcolor: 'rgba(16, 19, 22, 0.04)',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {banner.imageUrl ? (
-                              <Box
-                                component="img"
-                                src={thumbUrl(banner.imageUrl, THUMB_W, THUMB_H)}
-                                alt=""
-                                loading="lazy"
-                                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                              />
-                            ) : (
-                              <ImageOutlined fontSize="small" sx={{ color: BRAND.slate }} />
-                            )}
-                          </Box>
+                          <Thumb url={banner.imageUrl} width={THUMB_W} height={THUMB_H} />
                           <Box>
                             <Typography variant="body2" sx={{ fontWeight: 600, color: BRAND.ink }}>
                               {banner.alt}

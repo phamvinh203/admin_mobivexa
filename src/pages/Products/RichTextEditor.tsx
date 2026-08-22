@@ -49,31 +49,42 @@ function readAsDataUrl(file: File): Promise<string> {
   })
 }
 
-/** Chèn tuần tự: replaceSelectionWith đẩy con trỏ ra sau ảnh vừa chèn nên nhiều
- *  ảnh giữ đúng thứ tự. Đặt con trỏ về `dropPos` trước để thả ảnh đúng chỗ. */
+/** Đọc song song rồi chèn tuần tự: các lần đọc file độc lập nhau, chỉ khâu chèn mới
+ *  cần đúng thứ tự vì replaceSelectionWith đẩy con trỏ ra sau ảnh vừa chèn.
+ *  Đặt con trỏ về `dropPos` trước để thả ảnh đúng chỗ. */
 async function insertImages(view: EditorView, files: File[], dropPos?: number) {
   if (dropPos !== undefined) {
     const selection = TextSelection.near(view.state.doc.resolve(dropPos))
     view.dispatch(view.state.tr.setSelection(selection))
   }
 
-  for (const file of files) {
+  const accepted = files.filter((file) => {
     if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
       toast.error('Ảnh trong mô tả chỉ chấp nhận JPG, PNG, WebP')
-      continue
+      return false
     }
     if (file.size > MAX_INLINE_IMAGE_MB * 1024 * 1024) {
       toast.error(`Ảnh trong mô tả không được vượt quá ${MAX_INLINE_IMAGE_MB}MB`)
+      return false
+    }
+    return true
+  })
+
+  const images = await Promise.all(
+    accepted.map((file) =>
+      readAsDataUrl(file)
+        .then((src) => ({ src, alt: file.name }))
+        .catch(() => null),
+    ),
+  )
+
+  for (const image of images) {
+    if (!image) {
+      toast.error('Không đọc được ảnh vừa dán')
       continue
     }
-
-    try {
-      const src = await readAsDataUrl(file)
-      const node = view.state.schema.nodes.image.create({ src, alt: file.name })
-      view.dispatch(view.state.tr.replaceSelectionWith(node))
-    } catch {
-      toast.error('Không đọc được ảnh vừa dán')
-    }
+    const node = view.state.schema.nodes.image.create(image)
+    view.dispatch(view.state.tr.replaceSelectionWith(node))
   }
 }
 

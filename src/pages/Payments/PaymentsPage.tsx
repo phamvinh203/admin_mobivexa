@@ -21,7 +21,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { SearchRounded, SyncRounded } from '@mui/icons-material'
+import { RefreshRounded, SearchRounded, SyncRounded } from '@mui/icons-material'
 import { getPaymentStats, getTransactions } from '../../services/PaymentServices/PaymentServices'
 import type { PaymentStats, PaymentTransaction, SePayTxStatus } from '../../services/PaymentServices/PaymentTypes'
 import { TX_STATUSES, TX_STATUS_META } from '../../components/Payment/txStatus'
@@ -33,6 +33,7 @@ import { BRAND } from '../../config/brand'
 import { formatCurrency } from '../../utils/currency'
 import { ORDER_CODE_EXAMPLE } from '../../utils/orderCode'
 import { useDebouncedValue } from '../../utils/useDebouncedValue'
+import { useTablePagination } from '../../utils/useTablePagination'
 
 type StatusFilter = SePayTxStatus | 'ALL'
 
@@ -68,8 +69,8 @@ function StatsCards({ stats }: { stats: PaymentStats }) {
 }
 
 export default function PaymentsPage() {
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(20)
+  const { page, setPage, rowsPerPage, changeRowsPerPage, resetToFirstPage, clampTo } =
+    useTablePagination(20)
   const [matching, setMatching] = useState<PaymentTransaction | null>(null)
   const [confirmSync, setConfirmSync] = useState(false)
 
@@ -80,7 +81,11 @@ export default function PaymentsPage() {
 
   const debouncedOrderCode = useDebouncedValue(orderCode, 400).trim()
 
-  const { data: stats } = useQuery({ queryKey: ['payment-stats'], queryFn: getPaymentStats })
+  const {
+    data: stats,
+    isError: isStatsError,
+    refetch: refetchStats,
+  } = useQuery({ queryKey: ['payment-stats'], queryFn: getPaymentStats })
 
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ['payment-transactions', page, rowsPerPage, statusFilter, debouncedOrderCode, fromDate, toDate],
@@ -97,7 +102,9 @@ export default function PaymentsPage() {
   })
 
   const transactions = data?.transactions ?? []
-  const resetToFirstPage = () => setPage(0)
+  // Danh sách co lại (xoá/lọc/gán xong) có thể bỏ lại trang đang đứng ở ngoài
+  // vùng dữ liệu — kéo về trang cuối hợp lệ thay vì hiện bảng rỗng.
+  clampTo(data?.pagination.total)
   const hasFilter = statusFilter !== 'ALL' || Boolean(orderCode) || Boolean(fromDate) || Boolean(toDate)
 
   const clearFilters = () => {
@@ -124,6 +131,23 @@ export default function PaymentsPage() {
           </Typography>
         </Box>
 
+        {/* Sổ giao dịch được webhook SePay cập nhật bất đồng bộ, mà staleTime là 5
+            phút và refetchOnWindowFocus bị chặn theo — không có nút này thì cách duy
+            nhất để thấy tiền mới về là tải lại cả trang. "Đồng bộ SePay" không thay
+            thế được: nó gọi thật ra API SePay và bị giới hạn 10 lần/phút. */}
+        <Button
+          variant="text"
+          startIcon={<RefreshRounded fontSize="small" />}
+          onClick={() => {
+            refetch()
+            refetchStats()
+          }}
+          disabled={isFetching}
+          sx={{ textTransform: 'none', fontWeight: 600, color: BRAND.slate, flexShrink: 0 }}
+        >
+          Làm mới
+        </Button>
+
         <Button
           variant="outlined"
           startIcon={<SyncRounded fontSize="small" />}
@@ -134,7 +158,23 @@ export default function PaymentsPage() {
         </Button>
       </Stack>
 
-      {stats && <StatsCards stats={stats} />}
+      {/* Nuốt lỗi ở đây là năm cái thẻ số liệu lặng lẽ biến mất, admin không phân biệt
+          được là hỏng hay là chưa có dữ liệu. */}
+      {isStatsError ? (
+        <Alert
+          severity="warning"
+          action={
+            <Button color="inherit" size="small" onClick={() => refetchStats()}>
+              Thử lại
+            </Button>
+          }
+          sx={{ mb: 2.5 }}
+        >
+          Không tải được số liệu thanh toán.
+        </Alert>
+      ) : (
+        stats && <StatsCards stats={stats} />
+      )}
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2.5, flexWrap: 'wrap', rowGap: 1.5 }}>
         <TextField
@@ -264,10 +304,7 @@ export default function PaymentsPage() {
                 page={page}
                 onPageChange={(_, newPage) => setPage(newPage)}
                 rowsPerPage={rowsPerPage}
-                onRowsPerPageChange={(e) => {
-                  setRowsPerPage(parseInt(e.target.value, 10))
-                  resetToFirstPage()
-                }}
+                onRowsPerPageChange={(e) => changeRowsPerPage(parseInt(e.target.value, 10))}
                 rowsPerPageOptions={[10, 20, 50]}
                 labelRowsPerPage="Số dòng/trang"
                 labelDisplayedRows={({ from, to, count }) => `${from}–${to} trên ${count}`}

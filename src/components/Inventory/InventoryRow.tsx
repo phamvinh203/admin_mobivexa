@@ -1,16 +1,16 @@
 import { memo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Box, Button, Chip, Stack, TableCell, TableRow, Tooltip, Typography } from '@mui/material'
-import { EditOutlined, ImageOutlined } from '@mui/icons-material'
+import { EditOutlined } from '@mui/icons-material'
 import type { InventoryVariant } from '../../services/InventoryServices/InventoryTypes'
 import { variantLabel } from '../../services/ProductServices/variantLabel'
 import { colorSwatch } from '../../utils/colorSwatch'
 import { formatCurrency } from '../../utils/currency'
-import { thumbUrl } from '../../utils/cloudinaryUrl'
 import { BRAND } from '../../config/brand'
 import StatusChip from '../common/StatusChip'
 import { chipTone } from '../common/chipTone'
 import { STOCK_STATUS_META, classifyStock } from './stockStatus'
+import Thumb from '../common/Thumb'
 
 const THUMB_SIZE = 48
 
@@ -38,31 +38,7 @@ function InventoryRow({ variant, threshold, onEdit }: InventoryRowProps) {
     <TableRow hover>
       <TableCell>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Box
-            sx={{
-              width: THUMB_SIZE,
-              height: THUMB_SIZE,
-              borderRadius: 1.5,
-              overflow: 'hidden',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              bgcolor: 'rgba(16, 19, 22, 0.04)',
-              flexShrink: 0,
-            }}
-          >
-            {image ? (
-              <Box
-                component="img"
-                src={thumbUrl(image, THUMB_SIZE)}
-                alt=""
-                loading="lazy"
-                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            ) : (
-              <ImageOutlined fontSize="small" sx={{ color: BRAND.slate }} />
-            )}
-          </Box>
+          <Thumb url={image} width={THUMB_SIZE} />
           <Box>
             <Typography variant="body2" sx={{ fontWeight: 600, color: BRAND.ink }}>
               {variant.product.name}

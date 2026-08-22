@@ -35,13 +35,23 @@ interface MatchTransactionDialogProps {
 
 export default function MatchTransactionDialog({ transaction, onClose }: MatchTransactionDialogProps) {
   const queryClient = useQueryClient()
-  const [draft, setDraft] = useState<string | null>(null)
-  const [force, setForce] = useState(false)
+  // Bản nháp gắn với đúng giao dịch đã gõ. Chỉ dựa vào onExited để dọn là chưa đủ:
+  // mở giao dịch khác trong lúc dialog đang đóng (~195ms) thì onExited bị huỷ, và mã
+  // của giao dịch trước nằm nguyên trên form của giao dịch sau — gán nhầm đơn mà
+  // không có gì cảnh báo. So id thì bản nháp cũ không bao giờ lọt sang được.
+  const [draft, setDraft] = useState<{ id: string; orderCode: string; force: boolean } | null>(null)
+  const current = draft && draft.id === transaction?.id ? draft : null
 
   // Backend có ghi sẵn orderCode vào giao dịch chưa gán khi nó đọc được mã trong
   // nội dung nhưng không dùng được (đơn đã trả, lệch tiền) — lấy làm gợi ý.
   // draft === null nghĩa là admin chưa sửa gì; dọn khi dialog đóng hẳn.
-  const orderCode = draft ?? transaction?.orderCode ?? ''
+  const orderCode = current?.orderCode ?? transaction?.orderCode ?? ''
+  const force = current?.force ?? false
+
+  const patchDraft = (patch: Partial<{ orderCode: string; force: boolean }>) => {
+    if (!transaction) return
+    setDraft({ id: transaction.id, orderCode, force, ...patch })
+  }
   const trimmed = orderCode.trim().toUpperCase()
   const isValid = ORDER_CODE_RE.test(trimmed)
   const showError = trimmed !== '' && !isValid
@@ -72,10 +82,7 @@ export default function MatchTransactionDialog({ transaction, onClose }: MatchTr
       fullWidth
       slotProps={{
         transition: {
-          onExited: () => {
-            setDraft(null)
-            setForce(false)
-          },
+          onExited: () => setDraft(null),
         },
       }}
     >
@@ -121,7 +128,7 @@ export default function MatchTransactionDialog({ transaction, onClose }: MatchTr
                 size="small"
                 label="Mã đơn hàng"
                 value={orderCode}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => patchDraft({ orderCode: e.target.value })}
                 error={showError}
                 helperText={
                   showError ? `Định dạng phải là ${ORDER_CODE_FORMAT}` : 'Đơn sẽ được đánh dấu đã thanh toán'
@@ -129,7 +136,7 @@ export default function MatchTransactionDialog({ transaction, onClose }: MatchTr
               />
 
               <FormControlLabel
-                control={<Checkbox size="small" checked={force} onChange={(e) => setForce(e.target.checked)} />}
+                control={<Checkbox size="small" checked={force} onChange={(e) => patchDraft({ force: e.target.checked })} />}
                 label={
                   <Typography variant="body2" sx={{ color: BRAND.slate }}>
                     Gán cả khi số tiền lệch với giá trị đơn

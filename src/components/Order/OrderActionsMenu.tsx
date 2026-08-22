@@ -32,6 +32,7 @@ import {
   type TransitionTarget,
 } from './orderStatus'
 import CancelOrderDialog from './CancelOrderDialog'
+import { useMenuAnchor } from '../../utils/useMenuAnchor'
 
 const TRANSITION_ICON: Record<TransitionTarget, ComponentType<SvgIconProps>> = {
   CONFIRMED: CheckCircleOutlined,
@@ -51,7 +52,6 @@ interface OrderActionsMenuProps {
 }
 
 export default function OrderActionsMenu({ order, onViewDetail }: OrderActionsMenuProps) {
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const queryClient = useQueryClient()
 
@@ -77,6 +77,9 @@ export default function OrderActionsMenu({ order, onViewDetail }: OrderActionsMe
       if (variables.status === 'CANCELLED') {
         queryClient.invalidateQueries({ queryKey: ['inventory'] })
         queryClient.invalidateQueries({ queryKey: ['products'] })
+        // Form sửa sản phẩm giữ stock của từng phiên bản và gửi lại nguyên cụm khi
+        // sửa bất kỳ ô nào — để cache cũ ở đây là ghi đè mất số hàng vừa hoàn.
+        queryClient.invalidateQueries({ queryKey: ['product'] })
       }
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'Cập nhật trạng thái đơn thất bại.')),
@@ -88,7 +91,7 @@ export default function OrderActionsMenu({ order, onViewDetail }: OrderActionsMe
     onError: (err) => toast.error(getApiErrorMessage(err, 'Cập nhật thanh toán thất bại.')),
   })
 
-  const closeMenu = () => setAnchorEl(null)
+  const { anchorEl, isOpen, openMenu, closeMenu, runAfterClose, menuSlotProps } = useMenuAnchor()
 
   // CANCELLED tách khỏi danh sách vì cần lý do — đi qua dialog riêng.
   const nextStatuses = ORDER_TRANSITIONS[order.status].filter(
@@ -99,16 +102,13 @@ export default function OrderActionsMenu({ order, onViewDetail }: OrderActionsMe
 
   return (
     <>
-      <IconButton size="small" onClick={(e) => setAnchorEl(e.currentTarget)}>
+      <IconButton size="small" onClick={(e) => openMenu(e.currentTarget)}>
         <MoreVertOutlined fontSize="small" />
       </IconButton>
 
-      <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={closeMenu}>
+      <Menu anchorEl={anchorEl} open={isOpen} onClose={closeMenu} slotProps={menuSlotProps}>
         <MenuItem
-          onClick={() => {
-            closeMenu()
-            onViewDetail(order.id)
-          }}
+          onClick={() => runAfterClose(() => onViewDetail(order.id))}
         >
           <ListItemIcon>
             <VisibilityOutlined fontSize="small" />
@@ -124,10 +124,7 @@ export default function OrderActionsMenu({ order, onViewDetail }: OrderActionsMe
             <MenuItem
               key={status}
               disabled={statusMutation.isPending}
-              onClick={() => {
-                closeMenu()
-                statusMutation.mutate({ status })
-              }}
+              onClick={() => runAfterClose(() => statusMutation.mutate({ status }))}
             >
               <ListItemIcon>
                 <StatusIcon fontSize="small" />
@@ -145,10 +142,7 @@ export default function OrderActionsMenu({ order, onViewDetail }: OrderActionsMe
             <MenuItem
               key={status}
               disabled={paymentMutation.isPending}
-              onClick={() => {
-                closeMenu()
-                paymentMutation.mutate(status)
-              }}
+              onClick={() => runAfterClose(() => paymentMutation.mutate(status))}
             >
               <ListItemIcon>
                 <PaymentIcon fontSize="small" />
@@ -162,10 +156,7 @@ export default function OrderActionsMenu({ order, onViewDetail }: OrderActionsMe
 
         {canCancel && (
           <MenuItem
-            onClick={() => {
-              closeMenu()
-              setConfirmCancel(true)
-            }}
+            onClick={() => runAfterClose(() => setConfirmCancel(true))}
             sx={{ color: BRAND.danger }}
           >
             <ListItemIcon>

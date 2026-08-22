@@ -23,6 +23,10 @@ type ProductImagesManagerProps = CreateModeProps | EditModeProps
 // render sẽ tạo ra một mảng mới về reference, khiến effect chạy lại vô hạn.
 const NO_FILES: File[] = []
 
+// Khớp với uploadImage.array('images', 10) ở backend. Vượt là multer huỷ request và
+// trước đây chỉ nhận lại 500 chung chung, không nói gì về giới hạn.
+const MAX_IMAGES_PER_UPLOAD = 10
+
 function useObjectUrls(files: File[]): string[] {
   const [urls, setUrls] = useState<string[]>([])
   useEffect(() => {
@@ -44,6 +48,12 @@ export default function ProductImagesManager(props: ProductImagesManagerProps) {
     const invalid = selected.map(validateImageFile).find(Boolean)
     if (invalid) {
       toast.error(invalid)
+      return
+    }
+
+    const alreadyChosen = props.mode === 'create' ? props.files.length : 0
+    if (alreadyChosen + selected.length > MAX_IMAGES_PER_UPLOAD) {
+      toast.error(`Tối đa ${MAX_IMAGES_PER_UPLOAD} ảnh mỗi lần tải lên`)
       return
     }
 

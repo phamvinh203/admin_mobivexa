@@ -16,7 +16,7 @@ interface ProductActionsMenuProps {
 export default function ProductActionsMenu({ product, onEdit }: ProductActionsMenuProps) {
   const queryClient = useQueryClient()
   const mutations = useToggleDeleteMutations({
-    queryKey: 'products',
+    queryKey: ['products', 'categories', 'brands'],
     toggleFn: () => toggleProductStatus(product.id),
     deleteFn: () => deleteProduct(product.id),
     toggleErrorMessage: 'Cập nhật trạng thái thất bại.',

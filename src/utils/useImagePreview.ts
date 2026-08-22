@@ -2,32 +2,39 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { validateImageFile } from './imageUpload'
 
-export function useImagePreview(open: boolean, initialUrl: string | null) {
-  const [file, setFile] = useState<File | null>(null)
-  const [previewUrl, setPreviewUrl] = useState<string | null>(initialUrl)
-  const objectUrlRef = useRef<string | null>(null)
+/** Ảnh vừa chọn đi kèm object URL của chính nó. Giữ chung một state để preview
+ *  không bao giờ lệch khỏi file, và chỉ còn một chỗ phải thu hồi URL. */
+interface PickedImage {
+  file: File
+  url: string
+}
 
+export function useImagePreview(open: boolean, initialUrl: string | null) {
+  const [picked, setPicked] = useState<PickedImage | null>(null)
+  // Bản sao trong ref để nơi dọn dẹp đọc được URL hiện tại mà không cần phụ thuộc state.
+  const pickedRef = useRef<PickedImage | null>(null)
+
+  const replacePicked = (next: PickedImage | null) => {
+    if (pickedRef.current) URL.revokeObjectURL(pickedRef.current.url)
+    pickedRef.current = next
+    setPicked(next)
+  }
+
+  // Mở lại dialog thì bỏ ảnh đang chọn dở của lần mở trước.
   useEffect(() => {
-    if (!open) return
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setFile(null)
-    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
-    objectUrlRef.current = null
-    setPreviewUrl(initialUrl)
+    if (open) replacePicked(null)
   }, [open, initialUrl])
 
   useEffect(() => {
     return () => {
-      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
+      if (pickedRef.current) URL.revokeObjectURL(pickedRef.current.url)
     }
   }, [])
 
   const handleChange = (newFile: File | null) => {
     if (!newFile) {
-      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
-      objectUrlRef.current = null
-      setFile(null)
-      setPreviewUrl(initialUrl)
+      replacePicked(null)
       return
     }
 
@@ -37,12 +44,8 @@ export function useImagePreview(open: boolean, initialUrl: string | null) {
       return
     }
 
-    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
-    const url = URL.createObjectURL(newFile)
-    objectUrlRef.current = url
-    setFile(newFile)
-    setPreviewUrl(url)
+    replacePicked({ file: newFile, url: URL.createObjectURL(newFile) })
   }
 
-  return { file, previewUrl, handleChange }
+  return { file: picked?.file ?? null, previewUrl: picked?.url ?? initialUrl, handleChange }
 }

@@ -32,6 +32,7 @@ import RoleChip from '../../components/User/RoleChip'
 import StatusChip from '../../components/common/StatusChip'
 import UserDetailDialog from '../../components/User/UserDetailDialog'
 import UserActionsMenu from '../../components/User/UserActionsMenu'
+import { useTablePagination } from '../../utils/useTablePagination'
 
 type RoleFilter = ManagedUserRole | 'ALL'
 type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE'
@@ -58,8 +59,8 @@ function UserIdentityCell({ user }: { user: User }) {
 }
 
 export default function UsersPage() {
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(20)
+  const { page, setPage, rowsPerPage, changeRowsPerPage, resetToFirstPage, clampTo } =
+    useTablePagination(20)
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
 
   const [search, setSearch] = useState('')
@@ -81,6 +82,9 @@ export default function UsersPage() {
   })
 
   const users = data?.users ?? []
+  // Danh sách co lại (xoá/lọc/gán xong) có thể bỏ lại trang đang đứng ở ngoài
+  // vùng dữ liệu — kéo về trang cuối hợp lệ thay vì hiện bảng rỗng.
+  clampTo(data?.pagination.total)
 
   return (
     <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 } }}>
@@ -98,7 +102,7 @@ export default function UsersPage() {
           value={search}
           onChange={(e) => {
             setSearch(e.target.value)
-            setPage(0)
+            resetToFirstPage()
           }}
           placeholder="Tìm theo tên hoặc email..."
           size="small"
@@ -121,7 +125,7 @@ export default function UsersPage() {
           value={roleFilter}
           onChange={(e) => {
             setRoleFilter(e.target.value as RoleFilter)
-            setPage(0)
+            resetToFirstPage()
           }}
           sx={{ minWidth: { xs: '100%', sm: 180 } }}
         >
@@ -140,7 +144,7 @@ export default function UsersPage() {
           value={statusFilter}
           onChange={(e) => {
             setStatusFilter(e.target.value as StatusFilter)
-            setPage(0)
+            resetToFirstPage()
           }}
           sx={{ minWidth: { xs: '100%', sm: 180 } }}
         >
@@ -228,10 +232,7 @@ export default function UsersPage() {
                 page={page}
                 onPageChange={(_, newPage) => setPage(newPage)}
                 rowsPerPage={rowsPerPage}
-                onRowsPerPageChange={(e) => {
-                  setRowsPerPage(parseInt(e.target.value, 10))
-                  setPage(0)
-                }}
+                onRowsPerPageChange={(e) => changeRowsPerPage(parseInt(e.target.value, 10))}
                 rowsPerPageOptions={[10, 20, 50]}
                 labelRowsPerPage="Số dòng/trang"
                 labelDisplayedRows={({ from, to, count }) => `${from}–${to} trên ${count}`}

@@ -90,14 +90,28 @@ export default function BannerFormDialog({ open, onClose, banner }: BannerFormDi
       toast.error('Vui lòng chọn ảnh banner')
       return
     }
-    mutation.mutate({ ...values, sortOrder: values.sortOrder || 0, image })
+    // Ô số bị xoá trắng cho ra NaN — coi là "không đổi" thay vì âm thầm ghi 0.
+    // Cột sortOrder là Int nên cắt phần lẻ, đừng để Prisma ném 500 vì một ô nhập.
+    const sortOrder = Number.isNaN(values.sortOrder) ? undefined : Math.trunc(values.sortOrder)
+    mutation.mutate({ ...values, sortOrder, image })
   }
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog
+      open={open}
+      // Đang gửi thì khoá mọi đường đóng. Đóng giữa chừng không huỷ được request, mà
+      // onSuccess sau đó vẫn gọi onClose() — lúc ấy nó đóng đúng cái dialog người
+      // dùng vừa mở tiếp, cuốn theo nội dung đang nhập dở.
+      onClose={mutation.isPending ? undefined : onClose}
+      maxWidth="sm"
+      fullWidth
+      // Dọn state của mutation khi dialog đóng hẳn, để lần mở sau không còn thấy
+      // thông báo lỗi của lần trước.
+      slotProps={{ transition: { onExited: () => mutation.reset() } }}
+    >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {isEditing ? 'Sửa banner' : 'Thêm banner'}
-        <IconButton onClick={onClose} size="small">
+        <IconButton onClick={onClose} size="small" disabled={mutation.isPending}>
           <Close fontSize="small" />
         </IconButton>
       </DialogTitle>
@@ -139,7 +153,13 @@ export default function BannerFormDialog({ open, onClose, banner }: BannerFormDi
                     type="file"
                     hidden
                     accept={ALLOWED_IMAGE_ACCEPT}
-                    onChange={(e) => handleImageChange(e.target.files?.[0] ?? null)}
+                    onChange={(e) => {
+                    const picked = e.target.files?.[0] ?? null
+                    // Xoá value trước khi xử lý: file bị từ chối mà không xoá thì chọn lại
+                    // đúng file đó sẽ không sinh sự kiện change nào — không toast, không gì cả.
+                    e.target.value = ''
+                    handleImageChange(picked)
+                  }}
                   />
                 </Button>
                 {!isEditing && (
@@ -194,6 +214,7 @@ export default function BannerFormDialog({ open, onClose, banner }: BannerFormDi
               label="Thứ tự sắp xếp"
               type="number"
               fullWidth
+              slotProps={{ htmlInput: { step: 1, min: 0 } }}
               {...register('sortOrder', { valueAsNumber: true })}
             />
 
@@ -215,7 +236,7 @@ export default function BannerFormDialog({ open, onClose, banner }: BannerFormDi
         </DialogContent>
 
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={onClose} sx={{ color: BRAND.slate }}>
+          <Button onClick={onClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
             Huỷ
           </Button>
           <Button

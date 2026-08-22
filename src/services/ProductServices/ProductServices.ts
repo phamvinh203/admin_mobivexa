@@ -167,15 +167,20 @@ export async function updateVariant(
 }
 
 /** Endpoint riêng cho màn tồn kho: chỉ đặt lại `stock` (số nguyên >= 0), không
- *  đụng tới giá hay thuộc tính khác của phiên bản như updateVariant. */
+ *  đụng tới giá hay thuộc tính khác của phiên bản như updateVariant.
+ *
+ *  `expectedStock` là con số admin nhìn thấy lúc mở form. Backend so lại với tồn
+ *  kho hiện tại và trả 409 nếu đã lệch — nếu không, ghi số tuyệt đối lên một bản
+ *  đọc cũ sẽ nuốt mất số hàng khách vừa đặt trong lúc form đang mở. */
 export async function updateVariantStock(
   productId: string,
   variantId: string,
   stock: number,
+  expectedStock: number,
 ): Promise<VariantMutationResponse> {
   const { data } = await axiosInstance.patch<VariantMutationResponse>(
     `/admin/products/${productId}/variants/${variantId}/stock`,
-    { stock },
+    { stock, expectedStock },
   );
   return data;
 }

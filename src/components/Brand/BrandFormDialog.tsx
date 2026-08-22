@@ -83,18 +83,30 @@ export default function BrandFormDialog({ open, onClose, brand }: BrandFormDialo
   const onSubmit = (values: BrandFormFields) => {
     mutation.mutate({
       name: values.name,
-      slug: values.slug || undefined,
-      description: values.description || undefined,
+      // Xem chú thích ở buildFormData: chuỗi rỗng = xoá / sinh lại, không phải "bỏ qua".
+      slug: values.slug,
+      description: values.description,
       isActive: values.isActive,
       logo,
     })
   }
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog
+      open={open}
+      // Đang gửi thì khoá mọi đường đóng. Đóng giữa chừng không huỷ được request, mà
+      // onSuccess sau đó vẫn gọi onClose() — lúc ấy nó đóng đúng cái dialog người
+      // dùng vừa mở tiếp, cuốn theo nội dung đang nhập dở.
+      onClose={mutation.isPending ? undefined : onClose}
+      maxWidth="sm"
+      fullWidth
+      // Dọn state của mutation khi dialog đóng hẳn, để lần mở sau không còn thấy
+      // thông báo lỗi của lần trước.
+      slotProps={{ transition: { onExited: () => mutation.reset() } }}
+    >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {isEditing ? 'Sửa thương hiệu' : 'Thêm thương hiệu'}
-        <IconButton onClick={onClose} size="small">
+        <IconButton onClick={onClose} size="small" disabled={mutation.isPending}>
           <Close fontSize="small" />
         </IconButton>
       </DialogTitle>
@@ -135,7 +147,13 @@ export default function BrandFormDialog({ open, onClose, brand }: BrandFormDialo
                   type="file"
                   hidden
                   accept={ALLOWED_IMAGE_ACCEPT}
-                  onChange={(e) => handleLogoChange(e.target.files?.[0] ?? null)}
+                  onChange={(e) => {
+                    const picked = e.target.files?.[0] ?? null
+                    // Xoá value trước khi xử lý: file bị từ chối mà không xoá thì chọn lại
+                    // đúng file đó sẽ không sinh sự kiện change nào — không toast, không gì cả.
+                    e.target.value = ''
+                    handleLogoChange(picked)
+                  }}
                 />
               </Button>
             </Stack>
@@ -184,7 +202,7 @@ export default function BrandFormDialog({ open, onClose, brand }: BrandFormDialo
         </DialogContent>
 
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={onClose} sx={{ color: BRAND.slate }}>
+          <Button onClick={onClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
             Huỷ
           </Button>
           <Button

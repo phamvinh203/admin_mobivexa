@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
 import {
@@ -28,16 +28,16 @@ interface StockUpdateDialogProps {
 
 export default function StockUpdateDialog({ variant, onClose }: StockUpdateDialogProps) {
   const queryClient = useQueryClient()
-  const [value, setValue] = useState('')
+  const [draft, setDraft] = useState<string | null>(null)
 
-  // Nạp lại mỗi lần mở để không mang giá trị của dòng bấm trước đó.
-  useEffect(() => {
-    if (variant) setValue(String(variant.stock))
-  }, [variant])
+  // draft === null nghĩa là admin chưa gõ gì → hiện tồn kho đang lưu. Suy ra lúc
+  // render thay vì đồng bộ bằng useEffect, và dọn khi dialog đóng hẳn để lần mở
+  // sau không mang giá trị của dòng bấm trước đó.
+  const value = draft ?? (variant ? String(variant.stock) : '')
 
   const mutation = useMutation({
     mutationFn: ({ target, stock }: { target: InventoryVariant; stock: number }) =>
-      updateVariantStock(target.product.id, target.id, stock),
+      updateVariantStock(target.product.id, target.id, stock, target.stock),
     onSuccess: (res) => {
       toast.success(res.message)
       queryClient.invalidateQueries({ queryKey: ['inventory'] })
@@ -63,7 +63,13 @@ export default function StockUpdateDialog({ variant, onClose }: StockUpdateDialo
   }
 
   return (
-    <Dialog open={variant !== null} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog
+      open={variant !== null}
+      onClose={onClose}
+      maxWidth="xs"
+      fullWidth
+      slotProps={{ transition: { onExited: () => setDraft(null) } }}
+    >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         Cập nhật tồn kho
         <IconButton onClick={onClose} size="small">
@@ -100,7 +106,7 @@ export default function StockUpdateDialog({ variant, onClose }: StockUpdateDialo
                 type="number"
                 label="Tồn kho mới"
                 value={value}
-                onChange={(e) => setValue(e.target.value)}
+                onChange={(e) => setDraft(e.target.value)}
                 error={showError}
                 helperText={
                   showError

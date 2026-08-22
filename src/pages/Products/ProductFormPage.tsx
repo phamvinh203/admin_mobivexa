@@ -155,6 +155,10 @@ export default function ProductFormPage() {
   const invalidateProduct = () => {
     queryClient.invalidateQueries({ queryKey: ['product', id] })
     queryClient.invalidateQueries({ queryKey: ['products'] })
+    // Danh sách danh mục/thương hiệu mang theo `_count` để khoá nút xoá — số sản
+    // phẩm vừa đổi thì hai danh sách đó cũng cũ theo.
+    queryClient.invalidateQueries({ queryKey: ['categories'] })
+    queryClient.invalidateQueries({ queryKey: ['brands'] })
   }
 
   const createMutation = useProductMutation(createProduct, 'Tạo sản phẩm thất bại.', () => {
@@ -171,25 +175,37 @@ export default function ProductFormPage() {
   const addVariantMutation = useProductMutation(
     (v: VariantInput) => addVariant(id as string, v),
     'Thêm phiên bản thất bại.',
-    (res) => setVariants((prev) => [...prev, toVariantRow(res.variant)]),
+    (res) => {
+      setVariants((prev) => [...prev, toVariantRow(res.variant)])
+      invalidateProduct()
+    },
   )
 
   const updateVariantMutation = useProductMutation(
     ({ variantId, values }: { variantId: string; values: VariantInput }) => updateVariant(id as string, variantId, values),
     'Cập nhật phiên bản thất bại.',
-    (res) => setVariants((prev) => prev.map((v) => (v.id === res.variant.id ? toVariantRow(res.variant) : v))),
+    (res) => {
+      setVariants((prev) => prev.map((v) => (v.id === res.variant.id ? toVariantRow(res.variant) : v)))
+      invalidateProduct()
+    },
   )
 
   const deleteVariantMutation = useProductMutation(
     (variantId: string) => deleteVariant(id as string, variantId),
     'Xoá phiên bản thất bại.',
-    (_res, variantId) => setVariants((prev) => prev.filter((v) => v.id !== variantId)),
+    (_res, variantId) => {
+      setVariants((prev) => prev.filter((v) => v.id !== variantId))
+      invalidateProduct()
+    },
   )
 
   const replaceSpecsMutation = useProductMutation(
     (payload: SpecInput[]) => replaceProductSpecs(id as string, payload),
     'Cập nhật thông số thất bại.',
-    (res) => setSpecs(res.specs.map((s) => ({ label: s.label, value: s.value }))),
+    (res) => {
+      setSpecs(res.specs.map((s) => ({ label: s.label, value: s.value })))
+      invalidateProduct()
+    },
   )
 
   const addImagesMutation = useProductMutation(
@@ -236,8 +252,9 @@ export default function ProductFormPage() {
   const onSubmitBasic = (values: BasicFormFields) => {
     const base = {
       name: values.name,
-      slug: values.slug || undefined,
-      description: description || undefined,
+      // Xem chú thích ở buildFormData: chuỗi rỗng = xoá / sinh lại, không phải "bỏ qua".
+      slug: values.slug,
+      description,
       categoryId: values.categoryId,
       brandId: values.brandId,
       isActive: values.isActive,
@@ -375,16 +392,18 @@ export default function ProductFormPage() {
                       {isEditing && product ? formatDate(product.createdAt) : 'Sẽ được lưu ngay bây giờ'}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="pf-icon-btn"
-                    onClick={() => setShowDateDetail((v) => !v)}
-                    title="Xem chi tiết"
-                  >
-                    {showDateDetail ? '▲' : '▼'}
-                  </button>
+                  {isEditing && product && (
+                    <button
+                      type="button"
+                      className="pf-icon-btn"
+                      onClick={() => setShowDateDetail((v) => !v)}
+                      title="Xem chi tiết"
+                    >
+                      {showDateDetail ? '▲' : '▼'}
+                    </button>
+                  )}
                 </div>
-                {showDateDetail && isEditing && product && (
+                {showDateDetail && product && (
                   <p className="pf-date-detail">Cập nhật lần cuối: {formatDate(product.updatedAt)}</p>
                 )}
 

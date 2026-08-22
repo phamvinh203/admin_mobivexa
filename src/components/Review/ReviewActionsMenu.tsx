@@ -8,6 +8,7 @@ import type { AdminReview } from '../../services/ReviewServices/ReviewTypes'
 import { getApiErrorMessage } from '../../utils/apiError'
 import { BRAND } from '../../config/brand'
 import ConfirmDeleteDialog from '../common/ConfirmDeleteDialog'
+import { useMenuAnchor } from '../../utils/useMenuAnchor'
 
 interface ReviewActionsMenuProps {
   review: AdminReview
@@ -15,7 +16,6 @@ interface ReviewActionsMenuProps {
 }
 
 export default function ReviewActionsMenu({ review, onReply }: ReviewActionsMenuProps) {
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const queryClient = useQueryClient()
 
@@ -34,20 +34,17 @@ export default function ReviewActionsMenu({ review, onReply }: ReviewActionsMenu
     },
   })
 
-  const closeMenu = () => setAnchorEl(null)
+  const { anchorEl, isOpen, openMenu, closeMenu, runAfterClose, menuSlotProps } = useMenuAnchor()
 
   return (
     <>
-      <IconButton size="small" onClick={(e) => setAnchorEl(e.currentTarget)}>
+      <IconButton size="small" onClick={(e) => openMenu(e.currentTarget)}>
         <MoreVertOutlined fontSize="small" />
       </IconButton>
 
-      <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={closeMenu}>
+      <Menu anchorEl={anchorEl} open={isOpen} onClose={closeMenu} slotProps={menuSlotProps}>
         <MenuItem
-          onClick={() => {
-            closeMenu()
-            onReply(review)
-          }}
+          onClick={() => runAfterClose(() => onReply(review))}
         >
           <ListItemIcon>
             <ReplyOutlined fontSize="small" />
@@ -56,10 +53,7 @@ export default function ReviewActionsMenu({ review, onReply }: ReviewActionsMenu
         </MenuItem>
 
         <MenuItem
-          onClick={() => {
-            closeMenu()
-            setConfirmDelete(true)
-          }}
+          onClick={() => runAfterClose(() => setConfirmDelete(true))}
           sx={{ color: BRAND.danger }}
         >
           <ListItemIcon>
