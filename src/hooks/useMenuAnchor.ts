@@ -3,9 +3,18 @@ import { useState } from 'react'
 /** State cho menu "..." của một dòng trong bảng, kèm cơ chế hoãn hành động.
  *
  *  `runAfterClose` đóng menu trước rồi mới chạy hành động, thay vì chạy ngay trong
- *  cùng một nhịp render. Khi menu đóng, MUI trả focus về nút "⋮"; nếu một Dialog mở
- *  ngay lúc đó thì phần tử đang giữ focus lại nằm trong vùng Dialog đặt `aria-hidden`,
- *  và trình duyệt chặn kèm cảnh báo a11y. Đợi transition đóng xong thì tránh được.
+ *  cùng một nhịp render. Tác dụng đã kiểm chứng: Modal của menu giữ portal của nó
+ *  sống cho tới khi transition kết thúc, nên chạy ngay sẽ khiến ModalManager của
+ *  Dialog chạy trong lúc portal menu vẫn là anh em của <body>. Hoãn lại thì hai
+ *  Modal không còn chồng lấn nhau.
+ *
+ *  KHÔNG sửa được cảnh báo "Blocked aria-hidden ... descendant retained focus".
+ *  Cảnh báo đó vẫn xuất hiện sau khi hoãn (quan sát được ở trang /reviews). Gốc rễ
+ *  nằm trong MUI: ModalManager đặt `aria-hidden` lên #root trong khi focus còn ở
+ *  nút "⋮", trước khi FocusTrap của Dialog kịp kéo focus vào trong. MUI v9 vẫn dùng
+ *  `aria-hidden` chứ chưa chuyển sang `inert` như trình duyệt gợi ý, và không có
+ *  tuỳ chọn nào để đổi. Sửa được thì phải bỏ focus khỏi nút trước khi Dialog mở —
+ *  đánh đổi là mất việc trả focus về nút cũ lúc đóng Dialog, nên chưa làm.
  *
  *  Mở lại hoặc thoát menu đều xoá hành động đang chờ: không xoá thì react-transition-group
  *  huỷ `onExited` khi menu mở lại giữa chừng, và hành động của lần trước sẽ chạy ở

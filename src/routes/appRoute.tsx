@@ -17,6 +17,7 @@ import BannersPage from '../pages/Banners/BannersPage'
 import OrdersPage from '../pages/Orders/OrdersPage'
 import PaymentsPage from '../pages/Payments/PaymentsPage'
 import ReviewsPage from '../pages/Reviews/ReviewsPage'
+import CouponsPage from '../pages/Coupons/CouponsPage'
 import Loading from '../components/common/Loading'
 import { isAuthenticated } from '../utils/auth'
 
@@ -92,6 +93,7 @@ export default function AppRoutes() {
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/reviews" element={<ReviewsPage />} />
+            <Route path="/coupons" element={<CouponsPage />} />
             <Route path="*" element={<ErrorPage />} />
           </Route>
         </Route>

@@ -14,6 +14,7 @@ import {
   ReceiptLongOutlined,
   PaymentsOutlined,
   ReviewsOutlined,
+  LocalOfferOutlined,
 } from '@mui/icons-material'
 import { BRAND } from '../../config/brand'
 import { HEADER_HEIGHT } from '../../config/layout'
@@ -59,6 +60,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Đơn hàng', path: '/orders', icon: ReceiptLongOutlined },
       { label: 'Thanh Toán', path: '/payments', icon: PaymentsOutlined },
       { label: 'Đánh giá', path: '/reviews', icon: ReviewsOutlined },
+      { label: 'Mã giảm giá', path: '/coupons', icon: LocalOfferOutlined },
     ],
   },
 ]
