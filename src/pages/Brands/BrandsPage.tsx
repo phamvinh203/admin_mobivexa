@@ -4,7 +4,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Container,
   InputAdornment,
   Paper,
@@ -27,6 +26,7 @@ import StatusChip from '../../components/common/StatusChip'
 import BrandFormDialog from '../../components/Brand/BrandFormDialog'
 import BrandActionsMenu from '../../components/Brand/BrandActionsMenu'
 import Thumb from '../../components/common/Thumb'
+import Loading from '../../components/common/Loading'
 
 const THUMB_SIZE = 36
 
@@ -119,9 +119,7 @@ export default function BrandsPage() {
       ) : (
         <Paper sx={{ borderRadius: 3, border: '1px solid rgba(16, 19, 22, 0.08)', boxShadow: 'none' }}>
           {isLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-              <CircularProgress size={32} sx={{ color: BRAND.teal }} />
-            </Box>
+            <Loading fullScreen={false} />
           ) : (
             <TableContainer>
               <Table>

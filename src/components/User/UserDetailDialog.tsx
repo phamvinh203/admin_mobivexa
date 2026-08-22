@@ -3,7 +3,6 @@ import {
   Avatar,
   Box,
   Chip,
-  CircularProgress,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -19,6 +18,7 @@ import { formatDate } from '../../utils/date'
 import { getApiErrorMessage } from '../../utils/apiError'
 import RoleChip from './RoleChip'
 import StatusChip from '../common/StatusChip'
+import Loading from '../common/Loading'
 
 interface InfoRowProps {
   label: string
@@ -88,11 +88,7 @@ export default function UserDetailDialog({ userId, onClose }: UserDetailDialogPr
       </DialogTitle>
 
       <DialogContent dividers>
-        {isLoading && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-            <CircularProgress size={28} sx={{ color: BRAND.teal }} />
-          </Box>
-        )}
+        {isLoading && <Loading fullScreen={false} minHeight={180} />}
 
         {isError && (
           <Typography variant="body2" sx={{ color: 'error.main' }}>

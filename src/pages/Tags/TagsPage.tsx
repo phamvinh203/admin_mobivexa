@@ -5,7 +5,6 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Container,
   InputAdornment,
   Paper,
@@ -19,6 +18,7 @@ import type { Tag } from '../../services/TagServices/TagTypes'
 import { BRAND } from '../../config/brand'
 import ConfirmDeleteDialog from '../../components/common/ConfirmDeleteDialog'
 import { useEntityMutation } from '../../hooks/useEntityMutation'
+import Loading from '../../components/common/Loading'
 
 export default function TagsPage() {
   const [search, setSearch] = useState('')
@@ -137,9 +137,7 @@ export default function TagsPage() {
       ) : (
         <Paper sx={{ borderRadius: 3, border: '1px solid rgba(16, 19, 22, 0.08)', boxShadow: 'none', p: 3 }}>
           {isLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-              <CircularProgress size={28} sx={{ color: BRAND.teal }} />
-            </Box>
+            <Loading fullScreen={false} />
           ) : rows.length === 0 ? (
             <Typography variant="body2" sx={{ color: BRAND.slate, textAlign: 'center', py: 2 }}>
               {search ? 'Không tìm thấy tag phù hợp.' : 'Chưa có tag nào.'}

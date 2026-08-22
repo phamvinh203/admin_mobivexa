@@ -4,9 +4,7 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Container,
-  LinearProgress,
   MenuItem,
   Paper,
   Stack,
@@ -31,6 +29,7 @@ import ReviewRow from '../../components/Review/ReviewRow'
 import ReviewReplyDialog from '../../components/Review/ReviewReplyDialog'
 import { BRAND } from '../../config/brand'
 import { useTablePagination } from '../../hooks/useTablePagination'
+import Loading from '../../components/common/Loading'
 
 type StatusFilter = ReviewStatus | 'ALL'
 type RatingFilter = (typeof RATING_OPTIONS)[number] | 'ALL'
@@ -43,7 +42,7 @@ export default function ReviewsPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>('ALL')
 
-  const { data, isLoading, isFetching, isError, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['reviews', page, rowsPerPage, statusFilter, ratingFilter],
     queryFn: () =>
       getReviews({
@@ -124,12 +123,9 @@ export default function ReviewsPage() {
         </Alert>
       ) : (
         <Paper sx={{ borderRadius: 3, border: '1px solid rgba(16, 19, 22, 0.08)', boxShadow: 'none' }}>
-          {isFetching && <LinearProgress sx={{ '& .MuiLinearProgress-bar': { bgcolor: BRAND.teal } }} />}
 
           {isLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-              <CircularProgress size={32} sx={{ color: BRAND.teal }} />
-            </Box>
+            <Loading fullScreen={false} />
           ) : (
             <>
               <TableContainer>

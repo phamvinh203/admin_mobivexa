@@ -5,10 +5,8 @@ import {
   Avatar,
   Box,
   Button,
-  CircularProgress,
   Container,
   InputAdornment,
-  LinearProgress,
   MenuItem,
   Paper,
   Stack,
@@ -33,6 +31,7 @@ import StatusChip from '../../components/common/StatusChip'
 import UserDetailDialog from '../../components/User/UserDetailDialog'
 import UserActionsMenu from '../../components/User/UserActionsMenu'
 import { useTablePagination } from '../../hooks/useTablePagination'
+import Loading from '../../components/common/Loading'
 
 type RoleFilter = ManagedUserRole | 'ALL'
 type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE'
@@ -68,7 +67,7 @@ export default function UsersPage() {
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
 
-  const { data, isLoading, isFetching, isError, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['users', page, rowsPerPage, debouncedSearch, roleFilter, statusFilter],
     queryFn: () =>
       getUsers({
@@ -167,12 +166,9 @@ export default function UsersPage() {
         </Alert>
       ) : (
         <Paper sx={{ borderRadius: 3, border: '1px solid rgba(16, 19, 22, 0.08)', boxShadow: 'none' }}>
-          {isFetching && <LinearProgress sx={{ '& .MuiLinearProgress-bar': { bgcolor: BRAND.teal } }} />}
 
           {isLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-              <CircularProgress size={32} sx={{ color: BRAND.teal }} />
-            </Box>
+            <Loading fullScreen={false} />
           ) : (
             <>
               <TableContainer>

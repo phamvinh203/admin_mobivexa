@@ -4,13 +4,16 @@ import { BRAND } from '../../config/brand'
 interface LoadingProps {
   label?: string
   fullScreen?: boolean
+  /** Ghi đè chiều cao tối thiểu. Mặc định 100vh khi fullScreen và 40vh khi không —
+   *  cả hai đều quá cao để nhét vào một dialog, nên chỗ đó truyền số nhỏ hơn. */
+  minHeight?: number | string
 }
 
-export default function Loading({ label = 'Đang tải...', fullScreen = true }: LoadingProps) {
+export default function Loading({ label = 'Đang tải...', fullScreen = true, minHeight }: LoadingProps) {
   return (
     <Box
       sx={{
-        minHeight: fullScreen ? '100vh' : '40vh',
+        minHeight: minHeight ?? (fullScreen ? '100vh' : '40vh'),
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
