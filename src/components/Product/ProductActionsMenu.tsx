@@ -4,7 +4,7 @@ import { ListItemIcon, ListItemText, MenuItem } from '@mui/material'
 import { StarRounded, StarOutlineRounded } from '@mui/icons-material'
 import { deleteProduct, toggleProductFeatured, toggleProductStatus } from '../../services/ProductServices/ProductServices'
 import type { ProductListItem } from '../../services/ProductServices/ProductTypes'
-import { useToggleDeleteMutations } from '../../utils/useToggleDeleteMutations'
+import { useToggleDeleteMutations } from '../../hooks/useToggleDeleteMutations'
 import { getApiErrorMessage } from '../../utils/apiError'
 import EntityActionsMenu from '../common/EntityActionsMenu'
 

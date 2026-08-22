@@ -39,8 +39,8 @@ import {
 import OrderRow from '../../components/Order/OrderRow'
 import OrderDetailDialog from '../../components/Order/OrderDetailDialog'
 import { BRAND } from '../../config/brand'
-import { useDebouncedValue } from '../../utils/useDebouncedValue'
-import { useTablePagination } from '../../utils/useTablePagination'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
+import { useTablePagination } from '../../hooks/useTablePagination'
 
 type StatusFilter = OrderStatus | 'ALL'
 type PaymentStatusFilter = PaymentStatus | 'ALL'

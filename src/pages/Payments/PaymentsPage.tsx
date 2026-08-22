@@ -32,8 +32,8 @@ import SummaryCard from '../../components/common/SummaryCard'
 import { BRAND } from '../../config/brand'
 import { formatCurrency } from '../../utils/currency'
 import { ORDER_CODE_EXAMPLE } from '../../utils/orderCode'
-import { useDebouncedValue } from '../../utils/useDebouncedValue'
-import { useTablePagination } from '../../utils/useTablePagination'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
+import { useTablePagination } from '../../hooks/useTablePagination'
 
 type StatusFilter = SePayTxStatus | 'ALL'
 

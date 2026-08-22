@@ -21,7 +21,7 @@ import { createBrand, updateBrand } from '../../services/BrandServices/BrandServ
 import type { Brand, BrandFormValues } from '../../services/BrandServices/BrandTypes'
 import { getApiErrorMessage } from '../../utils/apiError'
 import { ALLOWED_IMAGE_ACCEPT } from '../../utils/imageUpload'
-import { useImagePreview } from '../../utils/useImagePreview'
+import { useImagePreview } from '../../hooks/useImagePreview'
 import { BRAND } from '../../config/brand'
 
 interface BrandFormDialogProps {

@@ -27,7 +27,7 @@ import {
 } from '../../services/BannerServices/BannerTypes'
 import { getApiErrorMessage } from '../../utils/apiError'
 import { ALLOWED_IMAGE_ACCEPT } from '../../utils/imageUpload'
-import { useImagePreview } from '../../utils/useImagePreview'
+import { useImagePreview } from '../../hooks/useImagePreview'
 import { BRAND } from '../../config/brand'
 
 interface BannerFormDialogProps {

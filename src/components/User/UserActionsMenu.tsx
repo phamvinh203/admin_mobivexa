@@ -19,7 +19,7 @@ import { ALL_ROLES, ROLE_LABEL, type User, type ManagedUserRole } from '../../se
 import { getApiErrorMessage } from '../../utils/apiError'
 import { BRAND } from '../../config/brand'
 import ConfirmDeleteDialog from '../common/ConfirmDeleteDialog'
-import { useMenuAnchor } from '../../utils/useMenuAnchor'
+import { useMenuAnchor } from '../../hooks/useMenuAnchor'
 
 const ROLE_ICON: Record<ManagedUserRole, ComponentType<SvgIconProps>> = {
   ADMIN: AdminPanelSettingsOutlined,

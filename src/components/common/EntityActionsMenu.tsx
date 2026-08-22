@@ -7,8 +7,8 @@ import {
   VisibilityOffOutlined,
   DeleteOutlineRounded,
 } from '@mui/icons-material'
-import type { useToggleDeleteMutations } from '../../utils/useToggleDeleteMutations'
-import { useMenuAnchor } from '../../utils/useMenuAnchor'
+import type { useToggleDeleteMutations } from '../../hooks/useToggleDeleteMutations'
+import { useMenuAnchor } from '../../hooks/useMenuAnchor'
 import { BRAND } from '../../config/brand'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog'
 

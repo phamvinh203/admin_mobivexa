@@ -30,7 +30,7 @@ import {
 import ReviewRow from '../../components/Review/ReviewRow'
 import ReviewReplyDialog from '../../components/Review/ReviewReplyDialog'
 import { BRAND } from '../../config/brand'
-import { useTablePagination } from '../../utils/useTablePagination'
+import { useTablePagination } from '../../hooks/useTablePagination'
 
 type StatusFilter = ReviewStatus | 'ALL'
 type RatingFilter = (typeof RATING_OPTIONS)[number] | 'ALL'

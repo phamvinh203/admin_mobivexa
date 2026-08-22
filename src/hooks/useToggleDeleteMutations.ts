@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
-import { getApiErrorMessage } from './apiError'
+import { getApiErrorMessage } from '../utils/apiError'
 
 interface MutationResponse {
   message: string

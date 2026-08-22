@@ -32,12 +32,12 @@ import {
 import { getBrands } from '../../services/BrandServices/BrandServices'
 import { BRAND } from '../../config/brand'
 import { formatNumber } from '../../utils/currency'
-import { useDebouncedValue } from '../../utils/useDebouncedValue'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import InventoryRow from '../../components/Inventory/InventoryRow'
 import StockUpdateDialog from '../../components/Inventory/StockUpdateDialog'
 import SummaryCard from '../../components/common/SummaryCard'
 import { STOCK_STATUS_META, STOCK_STATUS_OPTIONS } from '../../components/Inventory/stockStatus'
-import { useTablePagination } from '../../utils/useTablePagination'
+import { useTablePagination } from '../../hooks/useTablePagination'
 
 function SummaryCards({ summary, threshold }: { summary: InventorySummary; threshold: number }) {
   return (
