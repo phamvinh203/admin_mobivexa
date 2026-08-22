@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
 import {
   addProductImages,
@@ -16,7 +16,6 @@ import {
   updateVariant,
 } from '../../services/ProductServices/ProductServices'
 import type {
-  MessageResponse,
   ProductVariant,
   SpecInput,
   UpdateProductPayload,
@@ -26,7 +25,6 @@ import { getCategories } from '../../services/CategoryServices/CategoryServices'
 import { categoryOptionLabel, flattenTree } from '../../services/CategoryServices/categoryTree'
 import { getBrands } from '../../services/BrandServices/BrandServices'
 import { getTags } from '../../services/TagServices/TagServices'
-import { getApiErrorMessage } from '../../utils/apiError'
 import { formatDate } from '../../utils/date'
 import { slugify } from '../../utils/productCode'
 import Loading from '../../components/common/Loading'
@@ -36,6 +34,7 @@ import ProductImagesManager from '../../components/Product/ProductImagesManager'
 import { CornerMarks, Field, Switch } from '../../components/Product/formPrimitives'
 import RichTextEditor from './RichTextEditor'
 import './productForm.css'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
 
 interface BasicFormFields {
   name: string
@@ -53,23 +52,6 @@ const EMPTY_VALUES: BasicFormFields = {
   brandId: '',
   isActive: true,
   isFeatured: false,
-}
-
-/** Mọi endpoint của sản phẩm đều trả `message` và báo lỗi theo cùng một kiểu,
- *  nên chỉ phần việc sau khi thành công là khác nhau giữa các mutation. */
-function useProductMutation<TArgs, TData extends MessageResponse>(
-  mutationFn: (args: TArgs) => Promise<TData>,
-  errorMessage: string,
-  onDone?: (data: TData, args: TArgs) => void,
-) {
-  return useMutation({
-    mutationFn,
-    onSuccess: (data, args) => {
-      toast.success(data.message)
-      onDone?.(data, args)
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err, errorMessage)),
-  })
 }
 
 function toVariantRow(v: ProductVariant): VariantRow {
@@ -161,18 +143,18 @@ export default function ProductFormPage() {
     queryClient.invalidateQueries({ queryKey: ['brands'] })
   }
 
-  const createMutation = useProductMutation(createProduct, 'Tạo sản phẩm thất bại.', () => {
+  const createMutation = useEntityMutation(createProduct, 'Tạo sản phẩm thất bại.', () => {
     queryClient.invalidateQueries({ queryKey: ['products'] })
     navigate('/products')
   })
 
-  const updateBaseMutation = useProductMutation(
+  const updateBaseMutation = useEntityMutation(
     (values: UpdateProductPayload) => updateProduct(id as string, values),
     'Cập nhật sản phẩm thất bại.',
     invalidateProduct,
   )
 
-  const addVariantMutation = useProductMutation(
+  const addVariantMutation = useEntityMutation(
     (v: VariantInput) => addVariant(id as string, v),
     'Thêm phiên bản thất bại.',
     (res) => {
@@ -181,7 +163,7 @@ export default function ProductFormPage() {
     },
   )
 
-  const updateVariantMutation = useProductMutation(
+  const updateVariantMutation = useEntityMutation(
     ({ variantId, values }: { variantId: string; values: VariantInput }) => updateVariant(id as string, variantId, values),
     'Cập nhật phiên bản thất bại.',
     (res) => {
@@ -190,7 +172,7 @@ export default function ProductFormPage() {
     },
   )
 
-  const deleteVariantMutation = useProductMutation(
+  const deleteVariantMutation = useEntityMutation(
     (variantId: string) => deleteVariant(id as string, variantId),
     'Xoá phiên bản thất bại.',
     (_res, variantId) => {
@@ -199,7 +181,7 @@ export default function ProductFormPage() {
     },
   )
 
-  const replaceSpecsMutation = useProductMutation(
+  const replaceSpecsMutation = useEntityMutation(
     (payload: SpecInput[]) => replaceProductSpecs(id as string, payload),
     'Cập nhật thông số thất bại.',
     (res) => {
@@ -208,19 +190,19 @@ export default function ProductFormPage() {
     },
   )
 
-  const addImagesMutation = useProductMutation(
+  const addImagesMutation = useEntityMutation(
     (files: File[]) => addProductImages(id as string, files),
     'Thêm ảnh thất bại.',
     invalidateProduct,
   )
 
-  const deleteImageMutation = useProductMutation(
+  const deleteImageMutation = useEntityMutation(
     (imageId: string) => deleteProductImage(id as string, imageId),
     'Xoá ảnh thất bại.',
     invalidateProduct,
   )
 
-  const setCoverMutation = useProductMutation(
+  const setCoverMutation = useEntityMutation(
     (imageId: string) => setProductImageCover(id as string, imageId),
     'Đặt ảnh bìa thất bại.',
     invalidateProduct,

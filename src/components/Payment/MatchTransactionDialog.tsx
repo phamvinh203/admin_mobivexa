@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-toastify'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   Box,
@@ -20,12 +19,12 @@ import {
 import { CloseRounded } from '@mui/icons-material'
 import { matchTransaction } from '../../services/PaymentServices/PaymentServices'
 import type { PaymentTransaction } from '../../services/PaymentServices/PaymentTypes'
-import { getApiErrorMessage } from '../../utils/apiError'
 import { formatCurrency } from '../../utils/currency'
 import { formatDateTime } from '../../utils/date'
 import { ORDER_CODE_FORMAT, ORDER_CODE_RE } from '../../utils/orderCode'
 import { BRAND } from '../../config/brand'
 import { invalidateAfterPayment } from './paymentCache'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
 
 interface MatchTransactionDialogProps {
   /** null là đóng — trang chỉ giữ một state `matching`. */
@@ -56,17 +55,16 @@ export default function MatchTransactionDialog({ transaction, onClose }: MatchTr
   const isValid = ORDER_CODE_RE.test(trimmed)
   const showError = trimmed !== '' && !isValid
 
-  const mutation = useMutation({
-    mutationFn: (target: PaymentTransaction) => matchTransaction(target.id, { orderCode: trimmed, force }),
-    // Gán xong là dòng đổi trạng thái (có thể rơi khỏi bộ lọc đang xem) và đơn
-    // được đánh dấu PAID, nên phải refetch chứ không ghi đè cache tại chỗ.
-    onSuccess: (res) => {
-      toast.success(res.message)
+  // Gán xong là dòng đổi trạng thái (có thể rơi khỏi bộ lọc đang xem) và đơn được
+  // đánh dấu PAID, nên phải refetch chứ không ghi đè cache tại chỗ.
+  const mutation = useEntityMutation(
+    (target: PaymentTransaction) => matchTransaction(target.id, { orderCode: trimmed, force }),
+    'Gán giao dịch thất bại.',
+    () => {
       invalidateAfterPayment(queryClient)
       onClose()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err, 'Gán giao dịch thất bại.')),
-  })
+  )
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()

@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-toastify'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Box,
   Button,
@@ -17,8 +16,8 @@ import { Close } from '@mui/icons-material'
 import { updateVariantStock } from '../../services/ProductServices/ProductServices'
 import { variantLabel } from '../../services/ProductServices/variantLabel'
 import type { InventoryVariant } from '../../services/InventoryServices/InventoryTypes'
-import { getApiErrorMessage } from '../../utils/apiError'
 import { BRAND } from '../../config/brand'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
 
 interface StockUpdateDialogProps {
   /** null là đóng — trang chỉ giữ một state `editing` nên không cần thêm cờ `open`. */
@@ -35,11 +34,11 @@ export default function StockUpdateDialog({ variant, onClose }: StockUpdateDialo
   // sau không mang giá trị của dòng bấm trước đó.
   const value = draft ?? (variant ? String(variant.stock) : '')
 
-  const mutation = useMutation({
-    mutationFn: ({ target, stock }: { target: InventoryVariant; stock: number }) =>
+  const mutation = useEntityMutation(
+    ({ target, stock }: { target: InventoryVariant; stock: number }) =>
       updateVariantStock(target.product.id, target.id, stock, target.stock),
-    onSuccess: (res) => {
-      toast.success(res.message)
+    'Cập nhật tồn kho thất bại.',
+    () => {
       queryClient.invalidateQueries({ queryKey: ['inventory'] })
       // Danh sách sản phẩm hiển thị tồn kho cộng dồn, còn form sửa sản phẩm giữ
       // tồn của từng phiên bản — cả hai đều cũ sau khi lưu.
@@ -47,8 +46,7 @@ export default function StockUpdateDialog({ variant, onClose }: StockUpdateDialo
       queryClient.invalidateQueries({ queryKey: ['product'] })
       onClose()
     },
-    onError: (err) => toast.error(getApiErrorMessage(err, 'Cập nhật tồn kho thất bại.')),
-  })
+  )
 
   // Cùng điều kiện với validator của backend: số nguyên không âm.
   const parsed = Number(value)

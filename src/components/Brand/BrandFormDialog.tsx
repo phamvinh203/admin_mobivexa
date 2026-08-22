@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-toastify'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Box,
   Button,
@@ -19,10 +18,10 @@ import {
 import { CloudUploadOutlined, ImageOutlined, Close } from '@mui/icons-material'
 import { createBrand, updateBrand } from '../../services/BrandServices/BrandServices'
 import type { Brand, BrandFormValues } from '../../services/BrandServices/BrandTypes'
-import { getApiErrorMessage } from '../../utils/apiError'
 import { ALLOWED_IMAGE_ACCEPT } from '../../utils/imageUpload'
 import { useImagePreview } from '../../hooks/useImagePreview'
 import { BRAND } from '../../config/brand'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
 
 interface BrandFormDialogProps {
   open: boolean
@@ -68,17 +67,14 @@ export default function BrandFormDialog({ open, onClose, brand }: BrandFormDialo
     reset(toFormFields(brand))
   }, [open, brand, reset])
 
-  const mutation = useMutation({
-    mutationFn: (values: BrandFormValues) => (brand ? updateBrand(brand.id, values) : createBrand(values)),
-    onSuccess: (res) => {
-      toast.success(res.message)
+  const mutation = useEntityMutation(
+    (values: BrandFormValues) => (brand ? updateBrand(brand.id, values) : createBrand(values)),
+    isEditing ? 'Cập nhật thương hiệu thất bại.' : 'Tạo thương hiệu thất bại.',
+    () => {
       queryClient.invalidateQueries({ queryKey: ['brands'] })
       onClose()
     },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, isEditing ? 'Cập nhật thương hiệu thất bại.' : 'Tạo thương hiệu thất bại.'))
-    },
-  })
+  )
 
   const onSubmit = (values: BrandFormFields) => {
     mutation.mutate({

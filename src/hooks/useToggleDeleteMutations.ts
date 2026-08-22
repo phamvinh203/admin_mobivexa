@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-toastify'
-import { getApiErrorMessage } from '../utils/apiError'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEntityMutation } from './useEntityMutation'
 
 interface MutationResponse {
   message: string
@@ -32,30 +31,23 @@ export function useToggleDeleteMutations({
     return Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
   }
 
-  const statusMutation = useMutation({
-    mutationFn: toggleFn,
-    // Trả về promise của invalidate: isPending phải giữ tới khi refetch xong, nếu
-    // không mục menu mở lại trong lúc dòng còn hiện trạng thái cũ, bấm phát nữa là
-    // toggle ngược lại (API toggle không idempotent).
-    onSuccess: (res) => {
-      toast.success(res.message)
-      return invalidate()
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err, toggleErrorMessage)),
-  })
+  // Trả về promise của invalidate: isPending phải giữ tới khi refetch xong, nếu không
+  // mục menu mở lại trong lúc dòng còn hiện trạng thái cũ, bấm phát nữa là toggle
+  // ngược lại (API toggle không idempotent).
+  const statusMutation = useEntityMutation(toggleFn, toggleErrorMessage, invalidate)
 
-  const deleteMutation = useMutation({
-    mutationFn: deleteFn,
-    onSuccess: (res) => {
-      toast.success(res.message)
+  const deleteMutation = useEntityMutation(
+    deleteFn,
+    deleteErrorMessage,
+    () => {
+      // Đóng ngay tại đây chứ không đợi onSettled: onSettled chạy sau khi promise của
+      // invalidate hoàn tất, để đó thì hộp thoại nán lại suốt lúc refetch.
       setConfirmDelete(false)
       return invalidate()
     },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, deleteErrorMessage))
-      setConfirmDelete(false)
-    },
-  })
+    // Và vẫn phải đóng khi xoá hỏng.
+    () => setConfirmDelete(false),
+  )
 
   return { statusMutation, deleteMutation, confirmDelete, setConfirmDelete }
 }

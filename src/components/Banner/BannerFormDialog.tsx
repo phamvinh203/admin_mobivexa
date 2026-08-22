@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
 import {
   Box,
@@ -25,10 +25,10 @@ import {
   type Banner,
   type BannerFormValues,
 } from '../../services/BannerServices/BannerTypes'
-import { getApiErrorMessage } from '../../utils/apiError'
 import { ALLOWED_IMAGE_ACCEPT } from '../../utils/imageUpload'
 import { useImagePreview } from '../../hooks/useImagePreview'
 import { BRAND } from '../../config/brand'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
 
 interface BannerFormDialogProps {
   open: boolean
@@ -73,17 +73,14 @@ export default function BannerFormDialog({ open, onClose, banner }: BannerFormDi
     reset(toFormFields(banner))
   }, [open, banner, reset])
 
-  const mutation = useMutation({
-    mutationFn: (values: BannerFormValues) => (banner ? updateBanner(banner.id, values) : createBanner(values)),
-    onSuccess: (res) => {
-      toast.success(res.message)
+  const mutation = useEntityMutation(
+    (values: BannerFormValues) => (banner ? updateBanner(banner.id, values) : createBanner(values)),
+    isEditing ? 'Cập nhật banner thất bại.' : 'Tạo banner thất bại.',
+    () => {
       queryClient.invalidateQueries({ queryKey: ['banners'] })
       onClose()
     },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, isEditing ? 'Cập nhật banner thất bại.' : 'Tạo banner thất bại.'))
-    },
-  })
+  )
 
   const onSubmit = (values: BannerFormFields) => {
     if (!isEditing && !image) {

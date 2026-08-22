@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-toastify'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Box,
   Button,
@@ -20,10 +19,10 @@ import {
 import { CloudUploadOutlined, ImageOutlined, Close } from '@mui/icons-material'
 import { createCategory, updateCategory } from '../../services/CategoryServices/CategoryServices'
 import type { Category, CategoryFormValues } from '../../services/CategoryServices/CategoryTypes'
-import { getApiErrorMessage } from '../../utils/apiError'
 import { ALLOWED_IMAGE_ACCEPT } from '../../utils/imageUpload'
 import { useImagePreview } from '../../hooks/useImagePreview'
 import { BRAND } from '../../config/brand'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
 
 interface CategoryOption {
   id: string
@@ -81,18 +80,14 @@ export default function CategoryFormDialog({ open, onClose, category, parentOpti
     reset(toFormFields(category))
   }, [open, category, reset])
 
-  const mutation = useMutation({
-    mutationFn: (values: CategoryFormValues) =>
-      category ? updateCategory(category.id, values) : createCategory(values),
-    onSuccess: (res) => {
-      toast.success(res.message)
+  const mutation = useEntityMutation(
+    (values: CategoryFormValues) => (category ? updateCategory(category.id, values) : createCategory(values)),
+    isEditing ? 'Cập nhật danh mục thất bại.' : 'Tạo danh mục thất bại.',
+    () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] })
       onClose()
     },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, isEditing ? 'Cập nhật danh mục thất bại.' : 'Tạo danh mục thất bại.'))
-    },
-  })
+  )
 
   const onSubmit = (values: CategoryFormFields) => {
     mutation.mutate({
