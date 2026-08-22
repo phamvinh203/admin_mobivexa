@@ -8,6 +8,15 @@ interface CategoryActionsMenuProps {
   onEdit: (category: Category) => void
 }
 
+// Khớp đúng thứ tự backend kiểm tra trong deleteCategory (con trước, sản phẩm sau)
+// để lý do hiển thị trùng với lỗi 409 mà API sẽ trả về.
+function deleteBlockedReason(category: Category): string | undefined {
+  const { children = 0, products = 0 } = category._count ?? {}
+  if (children > 0) return `Không xoá được: còn ${children} danh mục con. Hãy chuyển hoặc xoá chúng trước.`
+  if (products > 0) return `Không xoá được: còn ${products} sản phẩm. Hãy chuyển hoặc xoá chúng trước.`
+  return undefined
+}
+
 export default function CategoryActionsMenu({ category, onEdit }: CategoryActionsMenuProps) {
   const mutations = useToggleDeleteMutations({
     queryKey: 'categories',
@@ -29,6 +38,7 @@ export default function CategoryActionsMenu({ category, onEdit }: CategoryAction
         </>
       }
       mutations={mutations}
+      deleteBlockedReason={deleteBlockedReason(category)}
     />
   )
 }

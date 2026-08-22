@@ -10,6 +10,8 @@ export interface Category {
   isActive: boolean
   createdAt: string
   updatedAt: string
+  /** Chỉ có ở endpoint admin. Dùng để biết danh mục còn ràng buộc dữ liệu (backend chặn xoá bằng 409). */
+  _count?: { children: number; products: number }
 }
 
 export interface CategoryListResponse {

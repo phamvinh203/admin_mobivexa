@@ -8,6 +8,8 @@ export interface Brand {
   isActive: boolean
   createdAt: string
   updatedAt: string
+  /** Chỉ có ở endpoint admin. Dùng để biết thương hiệu còn ràng buộc dữ liệu (backend chặn xoá bằng 409). */
+  _count?: { products: number }
 }
 
 export interface BrandListResponse {

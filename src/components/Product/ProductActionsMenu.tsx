@@ -46,13 +46,10 @@ export default function ProductActionsMenu({ product, onEdit }: ProductActionsMe
         </>
       }
       mutations={mutations}
-      renderExtraItems={(closeMenu) => (
+      renderExtraItems={(runAfterClose) => (
         <MenuItem
           disabled={featuredMutation.isPending}
-          onClick={() => {
-            closeMenu()
-            featuredMutation.mutate()
-          }}
+          onClick={() => runAfterClose(() => featuredMutation.mutate())}
         >
           <ListItemIcon>
             {product.isFeatured ? <StarRounded fontSize="small" /> : <StarOutlineRounded fontSize="small" />}
