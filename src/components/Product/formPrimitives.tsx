@@ -17,12 +17,15 @@ interface FieldProps {
   required?: boolean
   error?: string
   hint?: string
+  /** Chiếm trọn chiều ngang thay vì một cột, cho nội dung không phải là ô nhập
+   *  đơn lẻ — ví dụ lưới ảnh chọn phiên bản. */
+  wide?: boolean
   children: ReactNode
 }
 
-export function Field({ label, required, error, hint, children }: FieldProps) {
+export function Field({ label, required, error, hint, wide, children }: FieldProps) {
   return (
-    <div className="pf-field">
+    <div className={`pf-field${wide ? ' is-wide' : ''}`}>
       <label className="pf-label">
         {label}
         {required && <span className="pf-req">*</span>}

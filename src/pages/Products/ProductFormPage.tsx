@@ -16,6 +16,8 @@ import {
   updateVariant,
 } from '../../services/ProductServices/ProductServices'
 import type {
+  CreateProductPayload,
+  ProductMutationResponse,
   ProductVariant,
   SpecInput,
   UpdateProductPayload,
@@ -28,13 +30,17 @@ import { getTags } from '../../services/TagServices/TagServices'
 import { formatDate } from '../../utils/date'
 import { slugify } from '../../utils/productCode'
 import Loading from '../../components/common/Loading'
-import ProductVariantsEditor, { type VariantRow } from '../../components/Product/ProductVariantsEditor'
+import ProductVariantsEditor, {
+  type VariantImageChoice,
+  type VariantRow,
+} from '../../components/Product/ProductVariantsEditor'
 import ProductSpecsEditor from '../../components/Product/ProductSpecsEditor'
 import ProductImagesManager from '../../components/Product/ProductImagesManager'
 import { CornerMarks, Field, Switch } from '../../components/Product/formPrimitives'
 import RichTextEditor from './RichTextEditor'
 import './productForm.css'
 import { useEntityMutation } from '../../hooks/useEntityMutation'
+import { useObjectUrls } from '../../hooks/useObjectUrls'
 
 interface BasicFormFields {
   name: string
@@ -69,6 +75,80 @@ function toVariantRow(v: ProductVariant): VariantRow {
   }
 }
 
+/** Liệt kê tường minh các trường được gửi lên: `VariantRow` còn mang `id` và
+ *  `pendingImage` chỉ sống ở phía trình duyệt, và mọi trường phụ thêm sau này cũng
+ *  sẽ bị chặn lại ở đây thay vì âm thầm đi kèm request. */
+function toVariantInput(row: VariantRow): VariantInput {
+  return {
+    sku: row.sku,
+    color: row.color,
+    storage: row.storage,
+    ram: row.ram,
+    imageUrl: row.imageUrl,
+    originalPrice: row.originalPrice,
+    salePrice: row.salePrice,
+    stock: row.stock,
+    isActive: row.isActive,
+  }
+}
+
+/** Ảnh của sản phẩm mới chỉ có URL sau khi backend tải lên xong, nên phiên bản
+ *  không thể mang sẵn `imageUrl` ngay trong request tạo. Tạo xong thì đọc lại sản
+ *  phẩm để lấy ảnh thật rồi gán bổ sung cho từng phiên bản.
+ *
+ *  Phiên bản ghép theo SKU (duy nhất trong một sản phẩm) chứ không theo vị trí
+ *  trong mảng; ảnh ghép theo thứ tự tải lên — cùng giả định mà mục Hình ảnh đang
+ *  dùng khi coi ảnh đầu tiên là ảnh bìa.
+ *
+ *  Gán hỏng thì không được kéo theo việc tạo sản phẩm: sản phẩm đã nằm trên server
+ *  rồi, chỉ cảnh báo để người dùng vào sửa và chọn lại ảnh. */
+interface VariantImageChange {
+  variantId: string
+  imageUrl: string
+}
+
+/** Ảnh phiên bản không đi kèm request cập nhật sản phẩm — mỗi phiên bản có endpoint
+ *  riêng. Người dùng lại chọn ảnh ngay trong form nên gộp cả hai vào một lần bấm
+ *  "Lưu thay đổi", để chỉ có đúng một thông báo và không ai phải nhớ lưu hai chỗ.
+ *
+ *  Ảnh đi trước để response của `updateProduct` đã là sản phẩm sau cùng. */
+async function updateProductWithVariantImages(
+  productId: string,
+  values: UpdateProductPayload,
+  imageChanges: VariantImageChange[],
+): Promise<ProductMutationResponse> {
+  await Promise.all(
+    imageChanges.map((change) => updateVariant(productId, change.variantId, { imageUrl: change.imageUrl })),
+  )
+  return updateProduct(productId, values)
+}
+
+async function createProductWithVariantImages(
+  payload: CreateProductPayload,
+  rows: VariantRow[],
+): Promise<ProductMutationResponse> {
+  const res = await createProduct(payload)
+  if (!rows.some((row) => row.pendingImage)) return res
+
+  try {
+    const { product } = await getProductById(res.product.id)
+    const updates: Promise<unknown>[] = []
+    for (const row of rows) {
+      // Ảnh bị gỡ khỏi mục Hình ảnh sau khi chọn thì không còn trong payload nữa.
+      const uploadedAt = row.pendingImage ? (payload.images ?? []).indexOf(row.pendingImage) : -1
+      if (uploadedAt < 0) continue
+      const variant = product.variants.find((v) => v.sku === row.sku)
+      const image = product.images[uploadedAt]
+      if (variant && image) updates.push(updateVariant(product.id, variant.id, { imageUrl: image.url }))
+    }
+    await Promise.all(updates)
+  } catch {
+    toast.warn('Đã tạo sản phẩm nhưng chưa gán được ảnh cho phiên bản — vào sửa sản phẩm để chọn lại.')
+  }
+
+  return res
+}
+
 export default function ProductFormPage() {
   const { id } = useParams<{ id: string }>()
   const isEditing = Boolean(id)
@@ -96,6 +176,40 @@ export default function ProductFormPage() {
   const [specs, setSpecs] = useState<SpecInput[]>([])
   const [pendingImages, setPendingImages] = useState<File[]>([])
   const [showDateDetail, setShowDateDetail] = useState(false)
+  const pendingPreviews = useObjectUrls(pendingImages)
+  // Ảnh phiên bản đã chọn nhưng chưa bấm Lưu, tra theo id phiên bản. Để riêng chứ
+  // không ghi thẳng vào `variants`: sửa giá hay tồn kho là lưu ngay và nạp lại
+  // `variants` từ server, ghi chung thì lựa chọn chưa lưu bị nuốt mất lúc đó.
+  const [imageDrafts, setImageDrafts] = useState<Record<string, string>>({})
+
+  // Ảnh để phiên bản chọn. Khi sửa, ảnh đã nằm trên server nên dùng URL thật; khi
+  // tạo mới thì mới là file chờ tải lên, giữ lại chính File để gán URL sau.
+  const variantGallery = useMemo<VariantImageChoice[]>(() => {
+    if (isEditing) {
+      return (product?.images ?? []).map((img) => ({
+        key: img.id,
+        previewUrl: img.url,
+        url: img.url,
+        isCover: img.isCover,
+      }))
+    }
+    return pendingImages.map((file, i) => ({
+      key: `${file.name}-${i}`,
+      previewUrl: pendingPreviews[i],
+      file,
+      isCover: i === 0,
+    }))
+  }, [isEditing, product, pendingImages, pendingPreviews])
+
+  // Phủ ảnh đang chọn dở lên dữ liệu từ server để trình soạn hiện đúng thứ người
+  // dùng vừa bấm, kể cả sau một lần nạp lại giữa chừng.
+  const editedVariants = useMemo(
+    () =>
+      variants.map((row) =>
+        row.id && imageDrafts[row.id] !== undefined ? { ...row, imageUrl: imageDrafts[row.id] } : row,
+      ),
+    [variants, imageDrafts],
+  )
 
   const {
     register,
@@ -143,15 +257,30 @@ export default function ProductFormPage() {
     queryClient.invalidateQueries({ queryKey: ['brands'] })
   }
 
-  const createMutation = useEntityMutation(createProduct, 'Tạo sản phẩm thất bại.', () => {
-    queryClient.invalidateQueries({ queryKey: ['products'] })
-    navigate('/products')
-  })
+  const createMutation = useEntityMutation(
+    ({ payload, rows }: { payload: CreateProductPayload; rows: VariantRow[] }) =>
+      createProductWithVariantImages(payload, rows),
+    'Tạo sản phẩm thất bại.',
+    () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] })
+      navigate('/products')
+    },
+  )
 
   const updateBaseMutation = useEntityMutation(
-    (values: UpdateProductPayload) => updateProduct(id as string, values),
+    ({ values, imageChanges }: { values: UpdateProductPayload; imageChanges: VariantImageChange[] }) =>
+      updateProductWithVariantImages(id as string, values, imageChanges),
     'Cập nhật sản phẩm thất bại.',
-    invalidateProduct,
+    (_res, { imageChanges }) => {
+      // Ghi thẳng vào `variants` rồi mới xoá bản nháp: bỏ nháp trước thì ảnh nhảy
+      // về giá trị cũ cho tới khi refetch xong.
+      const savedUrls = new Map(imageChanges.map((change) => [change.variantId, change.imageUrl]))
+      setVariants((prev) =>
+        prev.map((row) => (row.id && savedUrls.has(row.id) ? { ...row, imageUrl: savedUrls.get(row.id) } : row)),
+      )
+      setImageDrafts({})
+      invalidateProduct()
+    },
   )
 
   const addVariantMutation = useEntityMutation(
@@ -208,18 +337,22 @@ export default function ProductFormPage() {
     invalidateProduct,
   )
 
-  const handleVariantAdd = (variant: VariantInput) => {
-    if (isEditing) return addVariantMutation.mutateAsync(variant)
+  const handleVariantAdd = (variant: VariantRow) => {
+    if (isEditing) return addVariantMutation.mutateAsync(toVariantInput(variant))
     setVariants((prev) => [...prev, variant])
   }
 
-  const handleVariantEdit = (index: number, variant: VariantInput) => {
+  const handleVariantEdit = (index: number, variant: VariantRow) => {
     const variantId = variants[index]?.id
     if (!isEditing) {
       setVariants((prev) => prev.map((row, i) => (i === index ? variant : row)))
       return
     }
-    if (variantId) updateVariantMutation.mutate({ variantId, values: variant })
+    if (variantId) updateVariantMutation.mutate({ variantId, values: toVariantInput(variant) })
+  }
+
+  const handleVariantImageDraft = (variantId: string, imageUrl: string) => {
+    setImageDrafts((prev) => ({ ...prev, [variantId]: imageUrl }))
   }
 
   const handleVariantRemove = (index: number) => {
@@ -245,7 +378,12 @@ export default function ProductFormPage() {
     }
 
     if (isEditing) {
-      updateBaseMutation.mutate(base)
+      const imageChanges = variants.flatMap((row) => {
+        const draft = row.id ? imageDrafts[row.id] : undefined
+        if (!row.id || draft === undefined || draft === (row.imageUrl ?? '')) return []
+        return [{ variantId: row.id, imageUrl: draft }]
+      })
+      updateBaseMutation.mutate({ values: base, imageChanges })
       return
     }
 
@@ -254,7 +392,10 @@ export default function ProductFormPage() {
       return
     }
 
-    createMutation.mutate({ ...base, variants, specs, images: pendingImages })
+    createMutation.mutate({
+      payload: { ...base, variants: variants.map(toVariantInput), specs, images: pendingImages },
+      rows: variants,
+    })
   }
 
   if (isEditing && isLoadingProduct) {
@@ -334,10 +475,12 @@ export default function ProductFormPage() {
                 </div>
                 <ProductVariantsEditor
                   mode={isEditing ? 'edit' : 'create'}
-                  variants={variants}
+                  variants={editedVariants}
                   productName={watchedName}
+                  gallery={variantGallery}
                   onAdd={handleVariantAdd}
                   onEdit={handleVariantEdit}
+                  onImageDraft={handleVariantImageDraft}
                   onRemove={handleVariantRemove}
                 />
               </section>

@@ -1,6 +1,6 @@
 /* Technical Spec Sheet aesthetic — chỉ dùng cho trang thêm/sửa sản phẩm.
    Màu lấy từ token dùng chung ở src/index.css; ở đây chỉ đặt bí danh ngắn và
-   khai báo thêm phần riêng của trang (font chữ, nền thẻ). */
+   khai báo thêm phần riêng của trang (nền thẻ). */
 
 .pf-root {
   --pf-ink: var(--brand-ink);
@@ -14,11 +14,16 @@
   --pf-line-soft: var(--brand-line-soft);
 
   --pf-card: #ffffff;
-  --pf-display: 'Fraunces', 'Iowan Old Style', serif;
-  --pf-mono: 'IBM Plex Mono', ui-monospace, monospace;
-  --pf-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  /* Không đổi font riêng cho trang: mọi bí danh font đều trỏ về đúng font mặc
+     định MUI dùng ở các trang khác (giữ lại tên biến để các khai báo bên dưới
+     không phải sửa). App không có ThemeProvider/CssBaseline nên thẻ HTML trần
+     sẽ rơi về Times New Roman nếu không khai báo font ở đây. */
+  --pf-font: Roboto, Helvetica, Arial, sans-serif;
+  --pf-display: var(--pf-font);
+  --pf-sans: var(--pf-font);
+  --pf-mono: var(--pf-font);
 
-  font-family: var(--pf-sans);
+  font-family: var(--pf-font);
   color: var(--pf-ink);
   min-height: 100%;
 }
@@ -105,7 +110,6 @@
 
 .pf-title {
   font-family: var(--pf-display);
-  font-style: italic;
   font-weight: 500;
   font-size: 32px;
   line-height: 1.08;
@@ -141,7 +145,6 @@
 }
 .pf-section-title {
   font-family: var(--pf-display);
-  font-style: italic;
   font-size: 22px;
   font-weight: 500;
   margin: 0;
@@ -165,6 +168,11 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
+}
+/* Ô chiếm trọn hàng trong lưới nhiều cột (.pf-variant-fields). Ở .pf-fields —
+   một cột xếp dọc — thuộc tính này không có tác dụng gì. */
+.pf-field.is-wide {
+  grid-column: 1 / -1;
 }
 .pf-label {
   font-family: var(--pf-mono);
@@ -250,7 +258,6 @@
 .pf-pill-empty {
   font-size: 12.5px;
   color: var(--pf-slate);
-  font-style: italic;
 }
 
 /* ── Switches ───────────────────────────────────────────────────────── */
@@ -422,7 +429,6 @@
 }
 .pf-editor-content h3 {
   font-family: var(--pf-display);
-  font-style: italic;
   font-size: 17px;
   margin: 0 0 8px;
 }
@@ -535,6 +541,24 @@
   flex-wrap: wrap;
   min-width: 0;
 }
+/* Ảnh + chấm màu ở đầu dòng tóm tắt: cuộn qua là biết dòng nào ứng với màu nào,
+   kể cả khi dòng đang đóng. */
+.pf-variant-thumb {
+  align-self: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  object-fit: cover;
+  border: 1px solid var(--pf-line);
+}
+.pf-variant-dot {
+  align-self: center;
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid var(--pf-line);
+}
 .pf-variant-index {
   font-family: var(--pf-mono);
   font-size: 10.5px;
@@ -582,6 +606,132 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
   gap: 16px 18px;
+}
+
+/* Ảnh phiên bản: dòng chỉ giữ ô xem trước, việc chọn nằm trong dialog. */
+
+.pf-variant-image-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pf-variant-image-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.pf-variant-image {
+  position: relative;
+  flex: 0 0 auto;
+  width: 54px;
+  height: 54px;
+  overflow: hidden;
+  border: 1px solid var(--pf-line);
+  background: #fff;
+}
+.pf-variant-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pf-variant-image.is-picked {
+  border-color: var(--pf-teal);
+}
+/* Chưa chọn ảnh — viền đứt để nhìn ra ngay từ xa là ô còn trống. */
+.pf-variant-image.is-none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  color: var(--pf-slate);
+  font-size: 12px;
+}
+.pf-variant-image-tag {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 1px 4px;
+  background: var(--pf-ink);
+  color: #fff;
+  font-family: var(--pf-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+}
+
+/* Lưới ảnh trong dialog chọn ảnh phiên bản. */
+
+.pf-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
+.pf-picker-tile {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--pf-line);
+  background: #fff;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.pf-picker-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pf-picker-tile:hover {
+  border-color: var(--pf-ink);
+}
+.pf-picker-tile.is-picked {
+  border-color: var(--pf-teal);
+  box-shadow: inset 0 0 0 2px var(--pf-teal);
+}
+.pf-picker-tile.is-none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border-style: dashed;
+  color: var(--pf-slate);
+  font-family: var(--pf-mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-align: center;
+  line-height: 1.5;
+}
+.pf-picker-tile.is-none.is-picked {
+  color: var(--pf-teal-dark);
+}
+.pf-picker-tag {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 2px 6px;
+  background: var(--pf-ink);
+  color: #fff;
+  font-family: var(--pf-mono);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+}
+.pf-picker-check {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--pf-teal);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
 }
 
 .pf-variant-pending-foot {
@@ -695,12 +845,10 @@
 .pf-spec-label::placeholder,
 .pf-spec-value::placeholder {
   color: #a3adb2;
-  font-style: italic;
 }
 .pf-spec-empty {
   font-size: 13px;
   color: var(--pf-slate);
-  font-style: italic;
   padding: 6px 0 16px;
 }
 
@@ -786,6 +934,5 @@
 .pf-empty-note {
   font-size: 13px;
   color: var(--pf-slate);
-  font-style: italic;
 }
 

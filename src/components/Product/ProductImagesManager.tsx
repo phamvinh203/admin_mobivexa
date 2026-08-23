@@ -1,5 +1,6 @@
-import { useEffect, useState, type ChangeEvent } from 'react'
+import { type ChangeEvent } from 'react'
 import { toast } from 'react-toastify'
+import { useObjectUrls } from '../../hooks/useObjectUrls'
 import { ALLOWED_IMAGE_ACCEPT, validateImageFile } from '../../utils/imageUpload'
 import type { ProductImage } from '../../services/ProductServices/ProductTypes'
 
@@ -26,16 +27,6 @@ const NO_FILES: File[] = []
 // Khớp với uploadImage.array('images', 10) ở backend. Vượt là multer huỷ request và
 // trước đây chỉ nhận lại 500 chung chung, không nói gì về giới hạn.
 const MAX_IMAGES_PER_UPLOAD = 10
-
-function useObjectUrls(files: File[]): string[] {
-  const [urls, setUrls] = useState<string[]>([])
-  useEffect(() => {
-    const next = files.map((file) => URL.createObjectURL(file))
-    setUrls(next)
-    return () => next.forEach((url) => URL.revokeObjectURL(url))
-  }, [files])
-  return urls
-}
 
 export default function ProductImagesManager(props: ProductImagesManagerProps) {
   const previewUrls = useObjectUrls(props.mode === 'create' ? props.files : NO_FILES)
