@@ -1,5 +1,7 @@
-/* Design token dùng chung cho toàn bộ CSS của app.
-   Bản JS/MUI tương ứng nằm ở src/config/brand.ts — sửa một bên thì sửa cả hai. */
+/* Bản CSS của bảng màu ở src/config/brand.ts, cho những chỗ style bằng CSS thuần
+   thay vì `sx`. Sửa một bên thì sửa cả hai.
+   Font và màu chữ mặc định không nằm ở đây mà ở src/config/theme.ts — CssBaseline
+   lấy từ theme rồi đặt lên body. */
 
 :root {
   --brand-ink: #101316;
@@ -14,4 +16,16 @@
   --brand-line: rgba(16, 19, 22, 0.14);
   --brand-line-soft: rgba(16, 19, 22, 0.08);
   --brand-grid-line: rgba(16, 19, 22, 0.04);
+}
+
+/* Form control không kế thừa font từ thẻ cha như thẻ thường — trình duyệt áp font
+   riêng của nó (Arial trên Chrome). Thiếu dòng này thì mọi <input>/<select>/
+   <button> viết tay, tức không đi qua component MUI, sẽ lệch font khỏi phần còn
+   lại của trang. Chỉ lấy font-family chứ không dùng `font: inherit`, để không
+   đụng tới cỡ chữ mà từng chỗ đã tự đặt. */
+input,
+select,
+textarea,
+button {
+  font-family: inherit;
 }

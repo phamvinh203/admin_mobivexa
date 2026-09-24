@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle, IconButton } from '@mui/material'
 import { Close } from '@mui/icons-material'
+import Box from '@mui/material/Box'
+import { thumbUrl } from '../../utils/cloudinaryUrl'
+import * as S from './variantStyles'
 import type { VariantInput } from '../../services/ProductServices/ProductTypes'
 import { COLOR_DATALIST_ID, COLOR_NAMES, colorSwatch } from '../../utils/colorSwatch'
 import { formatCurrency } from '../../utils/currency'
 import { buildSku } from '../../utils/productCode'
 import { Field, Switch } from './formPrimitives'
+import { HINT_SX, inputSx } from './formStyles'
 
 export type VariantRow = VariantInput & {
   id?: string
@@ -142,13 +146,11 @@ function isPicked(row: VariantRow, choice: VariantImageChoice): boolean {
 /** Lưới ảnh của sản phẩm, bấm một ảnh là gán luôn rồi đóng — không có bước xác
  *  nhận thừa cho một thao tác đảo lại được ngay. */
 function VariantImageDialog({
-  open,
   row,
   gallery,
   onPick,
   onClose,
 }: {
-  open: boolean
   row: VariantRow
   gallery: VariantImageChoice[]
   onPick: PatchFn
@@ -157,7 +159,7 @@ function VariantImageDialog({
   const hasPick = Boolean(row.imageUrl) || Boolean(row.pendingImage)
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         Chọn ảnh phiên bản
         <IconButton onClick={onClose} size="small">
@@ -166,39 +168,40 @@ function VariantImageDialog({
       </DialogTitle>
 
       <DialogContent dividers>
-        {/* Dialog nằm ngoài .pf-root qua portal nên các biến màu --pf-* không với
-            tới được; khai lại ở đây để lưới ảnh vẫn đúng bộ màu của trang. */}
-        <div className="pf-root">
-          <p className="pf-hint" style={{ margin: '0 0 12px' }}>
-            Ảnh lấy từ mục Hình ảnh của sản phẩm — bấm một ảnh để gán cho phiên bản này.
-          </p>
+        <Box component="p" sx={{ ...HINT_SX, margin: '0 0 12px' }}>
+          Ảnh lấy từ mục Hình ảnh của sản phẩm — bấm một ảnh để gán cho phiên bản này.
+        </Box>
 
-          <div className="pf-picker-grid">
-            <button
-              type="button"
-              className={`pf-picker-tile is-none ${hasPick ? '' : 'is-picked'}`}
-              onClick={() => onPick(CLEARED_IMAGE)}
-            >
-              Không dùng ảnh
-            </button>
+        <Box sx={S.PICKER_GRID_SX}>
+          <Box component="button" type="button" sx={S.pickerNoneSx(!hasPick)} onClick={() => onPick(CLEARED_IMAGE)}>
+            Không dùng ảnh
+          </Box>
 
-            {gallery.map((choice) => {
-              const picked = isPicked(row, choice)
-              return (
-                <button
-                  key={choice.key}
-                  type="button"
-                  className={`pf-picker-tile ${picked ? 'is-picked' : ''}`}
-                  onClick={() => onPick(pickPatch(choice))}
-                >
-                  <img src={choice.previewUrl} alt="" />
-                  {choice.isCover && <span className="pf-picker-tag">BÌA</span>}
-                  {picked && <span className="pf-picker-check">✓</span>}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+          {gallery.map((choice) => {
+            const picked = isPicked(row, choice)
+            return (
+              <Box
+                key={choice.key}
+                component="button"
+                type="button"
+                sx={S.pickerTileSx(picked)}
+                onClick={() => onPick(pickPatch(choice))}
+              >
+                <img src={thumbUrl(choice.previewUrl, 104)} alt="" />
+                {choice.isCover && (
+                  <Box component="span" sx={S.PICKER_TAG_SX}>
+                    BÌA
+                  </Box>
+                )}
+                {picked && (
+                  <Box component="span" sx={S.PICKER_CHECK_SX}>
+                    ✓
+                  </Box>
+                )}
+              </Box>
+            )
+          })}
+        </Box>
       </DialogContent>
     </Dialog>
   )
@@ -223,19 +226,23 @@ function VariantImagePicker({
   const isOutsider = Boolean(row.imageUrl) && !gallery.some((choice) => choice.url === row.imageUrl)
 
   return (
-    <div className="pf-variant-image-field">
-      <span className={`pf-variant-image ${preview ? 'is-picked' : 'is-none'}`}>
+    <Box sx={S.IMAGE_FIELD_SX}>
+      <Box component="span" sx={preview ? S.IMAGE_PICKED_SX : S.IMAGE_NONE_SX}>
         {preview ? (
           <>
-            <img src={preview} alt="" />
-            {isOutsider && <span className="pf-variant-image-tag">NGOÀI</span>}
+            <img src={thumbUrl(preview, 54)} alt="" />
+            {isOutsider && (
+              <Box component="span" sx={S.IMAGE_TAG_SX}>
+                NGOÀI
+              </Box>
+            )}
           </>
         ) : (
           '—'
         )}
-      </span>
+      </Box>
 
-      <div className="pf-variant-image-meta">
+      <Box sx={S.IMAGE_META_SX}>
         <button
           type="button"
           className="pf-btn pf-btn-ghost pf-btn-sm"
@@ -251,40 +258,56 @@ function VariantImagePicker({
             Bỏ ảnh
           </button>
         )}
-        {gallery.length === 0 && <span className="pf-hint">Thêm ảnh ở mục Hình ảnh trước</span>}
-      </div>
+        {gallery.length === 0 && <Box component="span" sx={HINT_SX}>Thêm ảnh ở mục Hình ảnh trước</Box>}
+      </Box>
 
-      <VariantImageDialog
-        open={open}
-        row={row}
-        gallery={gallery}
-        onClose={() => setOpen(false)}
-        onPick={(values) => {
-          onPick(values)
-          setOpen(false)
-        }}
-      />
-    </div>
+      {/* Chỉ dựng khi mở: <Dialog> đóng vẫn chạy hết phần khởi tạo của Modal rồi
+          mới trả null, mà ô ảnh này lặp lại trên từng dòng phiên bản. */}
+      {open && (
+        <VariantImageDialog
+          row={row}
+          gallery={gallery}
+          onClose={() => setOpen(false)}
+          onPick={(values) => {
+            onPick(values)
+            setOpen(false)
+          }}
+        />
+      )}
+    </Box>
   )
 }
 
-function VariantSummary({ row, index, thumbUrl }: { row: VariantRow; index: number; thumbUrl?: string }) {
+function VariantSummary({ row, index, previewUrl }: { row: VariantRow; index: number; previewUrl?: string }) {
   const hasDiscount = row.salePrice > 0 && row.salePrice < row.originalPrice
   const discountPct = hasDiscount ? Math.round((1 - row.salePrice / row.originalPrice) * 100) : 0
   const stock = row.stock ?? 0
-  const stockClass = stock === 0 ? 'is-empty' : stock <= 5 ? 'is-low' : ''
   const swatch = colorSwatch(row.color)
 
   return (
-    <div className="pf-variant-summary">
-      {thumbUrl && <img className="pf-variant-thumb" src={thumbUrl} alt="" />}
-      <span className="pf-variant-index">#{String(index + 1).padStart(2, '0')}</span>
-      {swatch && <span className="pf-variant-dot" style={{ background: swatch }} title={row.color} />}
-      <span className="pf-variant-sale">{formatCurrency(row.salePrice)}</span>
-      {hasDiscount && <span className="pf-variant-original">{formatCurrency(row.originalPrice)}</span>}
-      {hasDiscount && <span className="pf-variant-discount">-{discountPct}%</span>}
-      <span className={`pf-variant-stock-tag ${stockClass}`}>{stock === 0 ? 'Hết hàng' : `${stock} còn lại`}</span>
-    </div>
+    <Box sx={S.SUMMARY_SX}>
+      {previewUrl && <Box component="img" sx={S.THUMB_SX} src={thumbUrl(previewUrl, 26)} alt="" />}
+      <Box component="span" sx={S.INDEX_SX}>
+        #{String(index + 1).padStart(2, '0')}
+      </Box>
+      {swatch && <Box component="span" sx={S.DOT_SX} style={{ background: swatch }} title={row.color} />}
+      <Box component="span" sx={S.SALE_SX}>
+        {formatCurrency(row.salePrice)}
+      </Box>
+      {hasDiscount && (
+        <Box component="span" sx={S.ORIGINAL_SX}>
+          {formatCurrency(row.originalPrice)}
+        </Box>
+      )}
+      {hasDiscount && (
+        <Box component="span" sx={S.DISCOUNT_SX}>
+          -{discountPct}%
+        </Box>
+      )}
+      <Box component="span" sx={S.stockSx(stock)}>
+        {stock === 0 ? 'Hết hàng' : `${stock} còn lại`}
+      </Box>
+    </Box>
   )
 }
 
@@ -308,10 +331,11 @@ function VariantFields({
   const priceInvalid = row.salePrice > row.originalPrice
 
   return (
-    <div className="pf-variant-fields">
+    <Box sx={S.FIELDS_SX}>
       <Field label="SKU" required>
-        <input
-          className="pf-input"
+        <Box
+          component="input"
+          sx={inputSx()}
           value={row.sku}
           placeholder="IP15PM-256-BLK"
           onChange={(e) => onPatch({ sku: e.target.value })}
@@ -321,8 +345,9 @@ function VariantFields({
 
       <Field label="Màu sắc">
         {/* list: gợi ý tên màu chuẩn để trang tồn kho tra ra chấm màu; vẫn gõ tự do được. */}
-        <input
-          className="pf-input"
+        <Box
+          component="input"
+          sx={inputSx()}
           list={COLOR_DATALIST_ID}
           value={row.color ?? ''}
           onChange={(e) => onPatch({ color: e.target.value })}
@@ -331,16 +356,17 @@ function VariantFields({
       </Field>
 
       <Field label="Bộ nhớ">
-        <input className="pf-input" value={row.storage ?? ''} onChange={(e) => onPatch({ storage: e.target.value })} onBlur={onCommit} />
+        <Box component="input" sx={inputSx()} value={row.storage ?? ''} onChange={(e) => onPatch({ storage: e.target.value })} onBlur={onCommit} />
       </Field>
 
       <Field label="RAM">
-        <input className="pf-input" value={row.ram ?? ''} onChange={(e) => onPatch({ ram: e.target.value })} onBlur={onCommit} />
+        <Box component="input" sx={inputSx()} value={row.ram ?? ''} onChange={(e) => onPatch({ ram: e.target.value })} onBlur={onCommit} />
       </Field>
 
       <Field label="Giá gốc" required error={originalInvalid ? 'Phải lớn hơn 0' : undefined}>
-        <input
-          className={`pf-input ${originalInvalid ? 'has-error' : ''}`}
+        <Box
+          component="input"
+          sx={inputSx(originalInvalid)}
           type="number"
           min={0}
           value={row.originalPrice}
@@ -350,8 +376,9 @@ function VariantFields({
       </Field>
 
       <Field label="Giá bán" required error={priceInvalid ? 'Không được lớn hơn giá gốc' : undefined}>
-        <input
-          className={`pf-input ${priceInvalid ? 'has-error' : ''}`}
+        <Box
+          component="input"
+          sx={inputSx(priceInvalid)}
           type="number"
           min={0}
           value={row.salePrice}
@@ -361,8 +388,9 @@ function VariantFields({
       </Field>
 
       <Field label="Tồn kho">
-        <input
-          className="pf-input"
+        <Box
+          component="input"
+          sx={inputSx()}
           type="number"
           min={0}
           value={row.stock ?? 0}
@@ -374,7 +402,7 @@ function VariantFields({
       <Field label="Ảnh phiên bản" wide hint={imageHint}>
         <VariantImagePicker row={row} gallery={gallery} onPick={onPickImage} />
       </Field>
-    </div>
+    </Box>
   )
 }
 
@@ -420,10 +448,10 @@ function SavedVariantRow({ variant, index, mode, productName, gallery, canRemove
   }
 
   return (
-    <div className="pf-variant-row">
-      <div className="pf-variant-row-head">
-        <VariantSummary row={row} index={index} thumbUrl={pickedPreview(row, gallery)} />
-        <div className="pf-variant-row-actions">
+    <Box sx={S.ROW_SX}>
+      <Box sx={S.ROW_HEAD_SX}>
+        <VariantSummary row={row} index={index} previewUrl={pickedPreview(row, gallery)} />
+        <Box sx={S.ROW_ACTIONS_SX}>
           <Switch checked={row.isActive ?? true} onChange={(checked) => patchAndCommit({ isActive: checked }, true)} />
           <button
             type="button"
@@ -434,8 +462,8 @@ function SavedVariantRow({ variant, index, mode, productName, gallery, canRemove
           >
             ✕
           </button>
-        </div>
-      </div>
+        </Box>
+      </Box>
 
       <VariantFields
         row={row}
@@ -445,7 +473,7 @@ function SavedVariantRow({ variant, index, mode, productName, gallery, canRemove
         onPickImage={pickImage}
         imageHint={mode === 'edit' ? 'Bấm "Lưu thay đổi" ở khung Xuất bản để lưu ảnh đã chọn' : undefined}
       />
-    </div>
+    </Box>
   )
 }
 
@@ -475,26 +503,28 @@ function PendingVariantRow({ index, productName, gallery, onSave, onDiscard }: P
   }
 
   return (
-    <div className="pf-variant-row is-pending">
-      <div className="pf-variant-row-head">
-        <VariantSummary row={row} index={index} thumbUrl={pickedPreview(row, gallery)} />
-        <div className="pf-variant-row-actions">
+    <Box sx={S.ROW_PENDING_SX}>
+      <Box sx={S.ROW_HEAD_SX}>
+        <VariantSummary row={row} index={index} previewUrl={pickedPreview(row, gallery)} />
+        <Box sx={S.ROW_ACTIONS_SX}>
           <Switch checked={row.isActive ?? true} onChange={(checked) => patch({ isActive: checked })} />
           <button type="button" className="pf-icon-btn is-danger" onClick={onDiscard} title="Bỏ dòng này">
             ✕
           </button>
-        </div>
-      </div>
+        </Box>
+      </Box>
 
       <VariantFields row={row} gallery={gallery} onPatch={patch} onCommit={() => {}} onPickImage={patch} />
 
-      <div className="pf-variant-pending-foot">
-        <span className="pf-variant-pending-note">Chưa lưu</span>
+      <Box sx={S.PENDING_FOOT_SX}>
+        <Box component="span" sx={S.PENDING_NOTE_SX}>
+          Chưa lưu
+        </Box>
         <button type="button" className="pf-btn pf-btn-sm" disabled={saving || !row.sku.trim()} onClick={handleSave}>
           {saving ? 'Đang lưu...' : 'Lưu phiên bản'}
         </button>
-      </div>
-    </div>
+      </Box>
+    </Box>
   )
 }
 
@@ -530,7 +560,7 @@ export default function ProductVariantsEditor({
         ))}
       </datalist>
 
-      <div className="pf-variant-list">
+      <Box sx={S.LIST_SX}>
         {variants.map((variant, index) => (
           <SavedVariantRow
             key={variant.id ?? index}
@@ -556,7 +586,7 @@ export default function ProductVariantsEditor({
             onDiscard={() => setPendingKeys((prev) => prev.filter((k) => k !== key))}
           />
         ))}
-      </div>
+      </Box>
 
       <button type="button" className="pf-add-row" onClick={handleAddRow} style={{ marginTop: 14 }}>
         + Thêm dòng

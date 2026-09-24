@@ -27,7 +27,6 @@ import { getCategories } from '../../services/CategoryServices/CategoryServices'
 import { categoryOptionLabel, flattenTree } from '../../services/CategoryServices/categoryTree'
 import { getBrands } from '../../services/BrandServices/BrandServices'
 import { getTags } from '../../services/TagServices/TagServices'
-import { formatDate } from '../../utils/date'
 import { slugify } from '../../utils/productCode'
 import Loading from '../../components/common/Loading'
 import ProductVariantsEditor, {
@@ -35,8 +34,11 @@ import ProductVariantsEditor, {
   type VariantRow,
 } from '../../components/Product/ProductVariantsEditor'
 import ProductSpecsEditor from '../../components/Product/ProductSpecsEditor'
+import Box from '@mui/material/Box'
 import ProductImagesManager from '../../components/Product/ProductImagesManager'
-import { CornerMarks, Field, Switch } from '../../components/Product/formPrimitives'
+import PublishCard from '../../components/Product/PublishCard'
+import { Field, SectionCard } from '../../components/Product/formPrimitives'
+import { FIELDS_SX, inputSx, selectSx } from '../../components/Product/formStyles'
 import RichTextEditor from './RichTextEditor'
 import './productForm.css'
 import { useEntityMutation } from '../../hooks/useEntityMutation'
@@ -92,16 +94,7 @@ function toVariantInput(row: VariantRow): VariantInput {
   }
 }
 
-/** Ảnh của sản phẩm mới chỉ có URL sau khi backend tải lên xong, nên phiên bản
- *  không thể mang sẵn `imageUrl` ngay trong request tạo. Tạo xong thì đọc lại sản
- *  phẩm để lấy ảnh thật rồi gán bổ sung cho từng phiên bản.
- *
- *  Phiên bản ghép theo SKU (duy nhất trong một sản phẩm) chứ không theo vị trí
- *  trong mảng; ảnh ghép theo thứ tự tải lên — cùng giả định mà mục Hình ảnh đang
- *  dùng khi coi ảnh đầu tiên là ảnh bìa.
- *
- *  Gán hỏng thì không được kéo theo việc tạo sản phẩm: sản phẩm đã nằm trên server
- *  rồi, chỉ cảnh báo để người dùng vào sửa và chọn lại ảnh. */
+/** Một phiên bản cần được gán ảnh sau khi sản phẩm đã lưu. */
 interface VariantImageChange {
   variantId: string
   imageUrl: string
@@ -123,11 +116,27 @@ async function updateProductWithVariantImages(
   return updateProduct(productId, values)
 }
 
-async function createProductWithVariantImages(
-  payload: CreateProductPayload,
-  rows: VariantRow[],
-): Promise<ProductMutationResponse> {
-  const res = await createProduct(payload)
+/** Ảnh của sản phẩm mới chỉ có URL sau khi backend tải lên xong, nên phiên bản
+ *  không thể mang sẵn `imageUrl` ngay trong request tạo. Tạo xong thì đọc lại sản
+ *  phẩm để lấy ảnh thật rồi gán bổ sung cho từng phiên bản.
+ *
+ *  Phiên bản ghép theo SKU (duy nhất trong một sản phẩm) chứ không theo vị trí
+ *  trong mảng; ảnh ghép theo thứ tự tải lên — cùng giả định mà mục Hình ảnh đang
+ *  dùng khi coi ảnh đầu tiên là ảnh bìa.
+ *
+ *  Gán hỏng thì không được kéo theo việc tạo sản phẩm: sản phẩm đã nằm trên server
+ *  rồi, chỉ cảnh báo để người dùng vào sửa và chọn lại ảnh. */
+async function createProductWithVariantImages({
+  payload,
+  rows,
+}: {
+  /** Không mang `variants`: phần đó dựng từ `rows` ngay dưới đây, truyền vào cả
+   *  hai thì hai mảng phải khớp nhau theo giao ước ngầm mà không gì bắt buộc. */
+  payload: Omit<CreateProductPayload, 'variants'>
+  rows: VariantRow[]
+}): Promise<ProductMutationResponse> {
+  const variants = rows.map(toVariantInput)
+  const res = await createProduct({ ...payload, variants })
   if (!rows.some((row) => row.pendingImage)) return res
 
   try {
@@ -148,6 +157,33 @@ async function createProductWithVariantImages(
 
   return res
 }
+
+/** Tag: viên thuốc bấm được, chọn rồi thì đảo màu thành nền mực chữ trắng.
+ *  Trạng thái chọn phải đè cả `&:hover` — bản CSS cũ không cần vì `.is-active`
+ *  có độ ưu tiên cao hơn `:hover`, sang sx thì luật lồng nhau đảo lại. */
+const pillSx = (active: boolean) => ({
+  fontSize: '12px',
+  padding: '6px 13px',
+  borderRadius: '100px',
+  border: '1px solid var(--pf-line)',
+  background: 'transparent',
+  color: 'var(--pf-slate)',
+  cursor: 'pointer',
+  transition: 'all 0.15s ease',
+  '&:hover': { borderColor: 'var(--pf-ink)', color: 'var(--pf-ink)' },
+  ...(active
+    ? {
+        background: 'var(--pf-ink)',
+        borderColor: 'var(--pf-ink)',
+        color: '#fff',
+        '&:hover': { background: 'var(--pf-ink)', borderColor: 'var(--pf-ink)', color: '#fff' },
+      }
+    : {}),
+})
+
+/** Hai cột của bố cục đều là một chồng thẻ xếp dọc, cách nhau đúng bằng khoảng
+ *  cách giữa hai cột. */
+const COLUMN_SX = { display: 'flex', flexDirection: 'column', gap: '24px', minWidth: 0 }
 
 export default function ProductFormPage() {
   const { id } = useParams<{ id: string }>()
@@ -175,7 +211,6 @@ export default function ProductFormPage() {
   const [variants, setVariants] = useState<VariantRow[]>([])
   const [specs, setSpecs] = useState<SpecInput[]>([])
   const [pendingImages, setPendingImages] = useState<File[]>([])
-  const [showDateDetail, setShowDateDetail] = useState(false)
   const pendingPreviews = useObjectUrls(pendingImages)
   // Ảnh phiên bản đã chọn nhưng chưa bấm Lưu, tra theo id phiên bản. Để riêng chứ
   // không ghi thẳng vào `variants`: sửa giá hay tồn kho là lưu ngay và nạp lại
@@ -258,8 +293,7 @@ export default function ProductFormPage() {
   }
 
   const createMutation = useEntityMutation(
-    ({ payload, rows }: { payload: CreateProductPayload; rows: VariantRow[] }) =>
-      createProductWithVariantImages(payload, rows),
+    createProductWithVariantImages,
     'Tạo sản phẩm thất bại.',
     () => {
       queryClient.invalidateQueries({ queryKey: ['products'] })
@@ -393,7 +427,7 @@ export default function ProductFormPage() {
     }
 
     createMutation.mutate({
-      payload: { ...base, variants: variants.map(toVariantInput), specs, images: pendingImages },
+      payload: { ...base, specs, images: pendingImages },
       rows: variants,
     })
   }
@@ -407,33 +441,75 @@ export default function ProductFormPage() {
 
   return (
     <div className="pf-root">
-      <div className="pf-page">
-        <div className="pf-page-head">
-          <button type="button" className="pf-back" onClick={() => navigate('/products')}>
+      <Box sx={{ maxWidth: '1180px', margin: '0 auto', padding: '40px 24px 80px' }}>
+        <Box sx={{ marginBottom: '28px' }}>
+          <Box
+            component="button"
+            type="button"
+            onClick={() => navigate('/products')}
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '12px',
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: 'var(--pf-slate)',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              padding: 0,
+              marginBottom: '18px',
+              transition: 'color 0.15s ease, gap 0.15s ease',
+              '&:hover': { color: 'var(--pf-ink)', gap: '10px' },
+            }}
+          >
             ← Sản phẩm
-          </button>
-          <p className="pf-eyebrow">{isEditing ? `Sản phẩm / #${product?.slug ?? ''}` : 'Sản phẩm / mới'}</p>
-          <h1 className="pf-title">{isEditing ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}</h1>
-        </div>
+          </Box>
+          <Box
+            component="p"
+            sx={{
+              fontSize: '11px',
+              letterSpacing: '0.16em',
+              textTransform: 'uppercase',
+              color: 'var(--pf-teal-dark)',
+              margin: '0 0 6px',
+            }}
+          >
+            {isEditing ? `Sản phẩm / #${product?.slug ?? ''}` : 'Sản phẩm / mới'}
+          </Box>
+          <Box
+            component="h1"
+            sx={{ fontWeight: 500, fontSize: '32px', lineHeight: 1.08, margin: 0, color: 'var(--pf-ink)' }}
+          >
+            {isEditing ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}
+          </Box>
+        </Box>
 
         <form onSubmit={handleSubmit(onSubmitBasic)}>
-          <div className="pf-layout">
-            <div className="pf-main">
-              <section className="pf-section pf-animate" style={{ animationDelay: '0ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Thông tin cơ bản</h2>
-                  <span className="pf-section-rule" />
-                </div>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: '1fr',
+              gap: '24px',
+              alignItems: 'start',
+              // Điểm ngắt 960px là của riêng trang này, không trùng breakpoint nào
+              // của MUI (md = 900px) — giữ nguyên số cũ để bố cục không đổi.
+              '@media (min-width: 960px)': { gridTemplateColumns: 'minmax(0, 1fr) 340px' },
+            }}
+          >
+            <Box sx={COLUMN_SX}>
+              <SectionCard title="Thông tin cơ bản" delay={0}>
 
-                <div className="pf-fields">
+                <Box sx={FIELDS_SX}>
                   <Field label="Tên sản phẩm" required error={errors.name?.message}>
-                    <input className="pf-input" {...register('name', { required: 'Vui lòng nhập tên sản phẩm' })} />
+                    <Box component="input" sx={inputSx()} {...register('name', { required: 'Vui lòng nhập tên sản phẩm' })} />
                   </Field>
 
                   <Field label="Slug" hint="Tự tạo theo tên — có thể sửa tay">
-                    <input
-                      className="pf-input"
+                    <Box
+                      component="input"
+                      sx={inputSx()}
                       {...register('slug', {
                         onChange: () => {
                           slugTouchedRef.current = true
@@ -445,15 +521,10 @@ export default function ProductFormPage() {
                   <Field label="Mô tả">
                     <RichTextEditor value={description} onChange={setDescription} />
                   </Field>
-                </div>
-              </section>
+                </Box>
+              </SectionCard>
 
-              <section className="pf-section pf-animate" style={{ animationDelay: '70ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Hình ảnh</h2>
-                  <span className="pf-section-rule" />
-                </div>
+              <SectionCard title="Hình ảnh" delay={70}>
                 {isEditing && product ? (
                   <ProductImagesManager
                     mode="edit"
@@ -463,16 +534,16 @@ export default function ProductFormPage() {
                     onSetCover={(imageId) => setCoverMutation.mutate(imageId)}
                   />
                 ) : (
-                  <ProductImagesManager mode="create" files={pendingImages} onFilesChange={setPendingImages} />
+                  <ProductImagesManager
+                    mode="create"
+                    files={pendingImages}
+                    previewUrls={pendingPreviews}
+                    onFilesChange={setPendingImages}
+                  />
                 )}
-              </section>
+              </SectionCard>
 
-              <section className="pf-section pf-animate" style={{ animationDelay: '140ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Phiên bản &amp; tồn kho</h2>
-                  <span className="pf-section-rule" />
-                </div>
+              <SectionCard title="Phiên bản & tồn kho" delay={140}>
                 <ProductVariantsEditor
                   mode={isEditing ? 'edit' : 'create'}
                   variants={editedVariants}
@@ -483,73 +554,29 @@ export default function ProductFormPage() {
                   onImageDraft={handleVariantImageDraft}
                   onRemove={handleVariantRemove}
                 />
-              </section>
-            </div>
+              </SectionCard>
+            </Box>
 
-            <div className="pf-side">
-              <section className="pf-section pf-animate" style={{ animationDelay: '40ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Xuất bản</h2>
-                  <span className="pf-section-rule" />
-                </div>
+            <Box sx={COLUMN_SX}>
+              <SectionCard title="Xuất bản" delay={40}>
 
-                <div className="pf-publish-row">
-                  <div>
-                    <span className="pf-publish-label">Trạng thái</span>
-                    <span className="pf-publish-sub">{watchedIsActive ? 'Đang bán' : 'Ngừng bán'}</span>
-                  </div>
-                  <Switch field={register('isActive')} />
-                </div>
+                <PublishCard
+                  activeField={register('isActive')}
+                  featuredField={register('isFeatured')}
+                  isActive={watchedIsActive}
+                  product={product}
+                  isEditing={isEditing}
+                  isSaving={isSaving}
+                />
+              </SectionCard>
 
-                <div className="pf-publish-row">
-                  <div>
-                    <span className="pf-publish-label">Nổi bật</span>
-                    <span className="pf-publish-sub">Hiển thị ở trang chủ</span>
-                  </div>
-                  <Switch field={register('isFeatured')} />
-                </div>
+              <SectionCard title="Phân loại" delay={90}>
 
-                <div className="pf-date-row">
-                  <div>
-                    <span className="pf-publish-label">Ngày tạo sản phẩm</span>
-                    <span className="pf-date-value">
-                      {isEditing && product ? formatDate(product.createdAt) : 'Sẽ được lưu ngay bây giờ'}
-                    </span>
-                  </div>
-                  {isEditing && product && (
-                    <button
-                      type="button"
-                      className="pf-icon-btn"
-                      onClick={() => setShowDateDetail((v) => !v)}
-                      title="Xem chi tiết"
-                    >
-                      {showDateDetail ? '▲' : '▼'}
-                    </button>
-                  )}
-                </div>
-                {showDateDetail && product && (
-                  <p className="pf-date-detail">Cập nhật lần cuối: {formatDate(product.updatedAt)}</p>
-                )}
-
-                <div className="pf-publish-submit">
-                  <button type="submit" className="pf-btn" disabled={isSaving}>
-                    {isEditing ? 'Lưu thay đổi' : 'Tạo sản phẩm'}
-                  </button>
-                </div>
-              </section>
-
-              <section className="pf-section pf-animate" style={{ animationDelay: '90ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Phân loại</h2>
-                  <span className="pf-section-rule" />
-                </div>
-
-                <div className="pf-fields">
+                <Box sx={FIELDS_SX}>
                   <Field label="Danh mục" required error={errors.categoryId?.message}>
-                    <select
-                      className={`pf-select ${errors.categoryId ? 'has-error' : ''}`}
+                    <Box
+                      component="select"
+                      sx={selectSx(Boolean(errors.categoryId))}
                       {...register('categoryId', { required: 'Vui lòng chọn danh mục' })}
                     >
                       <option value="" disabled>
@@ -560,12 +587,13 @@ export default function ProductFormPage() {
                           {categoryOptionLabel(c)}
                         </option>
                       ))}
-                    </select>
+                    </Box>
                   </Field>
 
                   <Field label="Thương hiệu" required error={errors.brandId?.message}>
-                    <select
-                      className={`pf-select ${errors.brandId ? 'has-error' : ''}`}
+                    <Box
+                      component="select"
+                      sx={selectSx(Boolean(errors.brandId))}
                       {...register('brandId', { required: 'Vui lòng chọn thương hiệu' })}
                     >
                       <option value="" disabled>
@@ -576,38 +604,38 @@ export default function ProductFormPage() {
                           {b.name}
                         </option>
                       ))}
-                    </select>
+                    </Box>
                   </Field>
 
                   <Field label="Tags">
-                    <div className="pf-pill-group">
-                      {tags.length === 0 && <span className="pf-pill-empty">Chưa có tag nào</span>}
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                      {tags.length === 0 && (
+                        <Box component="span" sx={{ fontSize: '12.5px', color: 'var(--pf-slate)' }}>
+                          Chưa có tag nào
+                        </Box>
+                      )}
                       {tags.map((tag) => {
                         const active = tagIds.includes(tag.id)
                         return (
-                          <button
+                          <Box
                             key={tag.id}
+                            component="button"
                             type="button"
-                            className={`pf-pill ${active ? 'is-active' : ''}`}
+                            sx={pillSx(active)}
                             onClick={() =>
                               setTagIds((prev) => (active ? prev.filter((tid) => tid !== tag.id) : [...prev, tag.id]))
                             }
                           >
                             {tag.name}
-                          </button>
+                          </Box>
                         )
                       })}
-                    </div>
+                    </Box>
                   </Field>
-                </div>
-              </section>
+                </Box>
+              </SectionCard>
 
-              <section className="pf-section pf-animate" style={{ animationDelay: '140ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Thông số kỹ thuật</h2>
-                  <span className="pf-section-rule" />
-                </div>
+              <SectionCard title="Thông số kỹ thuật" delay={140}>
                 <ProductSpecsEditor specs={specs} onChange={setSpecs} />
                 {isEditing && (
                   <div style={{ marginTop: 16 }}>
@@ -621,11 +649,11 @@ export default function ProductFormPage() {
                     </button>
                   </div>
                 )}
-              </section>
-            </div>
-          </div>
+              </SectionCard>
+            </Box>
+          </Box>
         </form>
-      </div>
+      </Box>
     </div>
   )
 }

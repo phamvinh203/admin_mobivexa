@@ -1,12 +1,17 @@
 import { type ChangeEvent } from 'react'
+import Box from '@mui/material/Box'
+import type { SxProps, Theme } from '@mui/material/styles'
 import { toast } from 'react-toastify'
-import { useObjectUrls } from '../../hooks/useObjectUrls'
 import { ALLOWED_IMAGE_ACCEPT, validateImageFile } from '../../utils/imageUpload'
 import type { ProductImage } from '../../services/ProductServices/ProductTypes'
 
 interface CreateModeProps {
   mode: 'create'
   files: File[]
+  /** Object URL của từng file trong `files`, cùng thứ tự. Trang cha giữ luôn
+   *  vòng đời URL vì trình sửa phiên bản cũng cần đúng bộ URL đó — tạo lại ở
+   *  đây là ảnh chờ tải lên bị tạo blob hai lần và giải mã hai lần. */
+  previewUrls: string[]
   onFilesChange: (files: File[]) => void
 }
 
@@ -20,17 +25,79 @@ interface EditModeProps {
 
 type ProductImagesManagerProps = CreateModeProps | EditModeProps
 
-// Tránh truyền mảng rỗng nội tuyến ([]) vào useObjectUrls ở chế độ edit — mỗi
-// render sẽ tạo ra một mảng mới về reference, khiến effect chạy lại vô hạn.
-const NO_FILES: File[] = []
-
 // Khớp với uploadImage.array('images', 10) ở backend. Vượt là multer huỷ request và
 // trước đây chỉ nhận lại 500 chung chung, không nói gì về giới hạn.
 const MAX_IMAGES_PER_UPLOAD = 10
 
-export default function ProductImagesManager(props: ProductImagesManagerProps) {
-  const previewUrls = useObjectUrls(props.mode === 'create' ? props.files : NO_FILES)
+/* Nhóm nút xoá/đặt bìa chỉ hiện khi rê chuột lên ô ảnh. Ô cha phải gọi được tới
+   nó bằng selector, nên đánh dấu bằng một tên class dùng chung ở cả hai nơi. */
+const ACTIONS_CLASS = 'pf-image-actions'
 
+const GRID_SX = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
+  gap: '12px',
+} satisfies SxProps<Theme>
+
+const TILE_SX = {
+  position: 'relative',
+  aspectRatio: '1',
+  border: '1px solid var(--pf-line)',
+  overflow: 'hidden',
+  [`&:hover .${ACTIONS_CLASS}`]: { opacity: 1 },
+} satisfies SxProps<Theme>
+
+const IMG_SX = { display: 'block', width: '100%', height: '100%', objectFit: 'cover' } satisfies SxProps<Theme>
+
+/* Vạch góc trắng mờ, gợi khung ngắm của máy ảnh. */
+const HAIRLINE = '1.5px solid rgba(255, 255, 255, 0.85)'
+const CORNER_SX = { position: 'absolute', width: '9px', height: '9px', zIndex: 1, pointerEvents: 'none' }
+const CORNER_TL = { borderTop: HAIRLINE, borderLeft: HAIRLINE }
+const CORNER_BR = { borderBottom: HAIRLINE, borderRight: HAIRLINE }
+
+const RIBBON_SX = {
+  position: 'absolute',
+  top: '8px',
+  left: '-6px',
+  background: 'var(--pf-ink)',
+  color: '#fff',
+  fontSize: '8.5px',
+  letterSpacing: '0.06em',
+  padding: '2px 8px',
+  transform: 'rotate(-8deg)',
+  boxShadow: '0 1px 3px rgba(0, 0, 0, 0.3)',
+} satisfies SxProps<Theme>
+
+const ACTIONS_SX = {
+  position: 'absolute',
+  inset: 0,
+  display: 'flex',
+  alignItems: 'flex-end',
+  justifyContent: 'space-between',
+  padding: '6px',
+  opacity: 0,
+  background: 'linear-gradient(to top, rgba(16, 19, 22, 0.55), transparent 55%)',
+  transition: 'opacity 0.15s ease',
+  '& .pf-icon-btn': { background: 'rgba(255, 255, 255, 0.92)' },
+} satisfies SxProps<Theme>
+
+const ADD_SX = {
+  aspectRatio: '1',
+  border: '1.5px dashed var(--pf-line)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  flexDirection: 'column',
+  gap: '4px',
+  color: 'var(--pf-slate)',
+  cursor: 'pointer',
+  fontSize: '9.5px',
+  textAlign: 'center',
+  transition: 'all 0.15s ease',
+  '&:hover': { borderColor: 'var(--pf-teal)', color: 'var(--pf-teal-dark)' },
+} satisfies SxProps<Theme>
+
+export default function ProductImagesManager(props: ProductImagesManagerProps) {
   const handleFileInput = (e: ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files ?? [])
     e.target.value = ''
@@ -56,7 +123,7 @@ export default function ProductImagesManager(props: ProductImagesManagerProps) {
     props.mode === 'create'
       ? props.files.map((file, i) => ({
           key: `${file.name}-${i}`,
-          url: previewUrls[i],
+          url: props.previewUrls[i],
           isCover: i === 0,
           onDelete: () => props.onFilesChange(props.files.filter((_, idx) => idx !== i)),
           onSetCover: undefined,
@@ -71,16 +138,24 @@ export default function ProductImagesManager(props: ProductImagesManagerProps) {
 
   return (
     <div>
-      {items.length === 0 && <p className="pf-empty-note" style={{ marginBottom: 14 }}>Chưa có ảnh nào — thêm ảnh đầu tiên bên dưới.</p>}
+      {items.length === 0 && (
+        <Box component="p" sx={{ fontSize: '13px', color: 'var(--pf-slate)', marginBottom: '14px' }}>
+          Chưa có ảnh nào — thêm ảnh đầu tiên bên dưới.
+        </Box>
+      )}
 
-      <div className="pf-image-grid">
+      <Box sx={GRID_SX}>
         {items.map((item) => (
-          <div className="pf-image-tile" key={item.key}>
-            <img src={item.url} alt="" />
-            <span className="pf-image-corner pf-image-corner--tl" />
-            <span className="pf-image-corner pf-image-corner--br" />
-            {item.isCover && <span className="pf-image-ribbon">BÌA</span>}
-            <div className="pf-image-actions">
+          <Box sx={TILE_SX} key={item.key}>
+            <Box component="img" src={item.url} alt="" sx={IMG_SX} />
+            <Box component="span" sx={{ ...CORNER_SX, top: '4px', left: '4px', ...CORNER_TL }} />
+            <Box component="span" sx={{ ...CORNER_SX, bottom: '4px', right: '4px', ...CORNER_BR }} />
+            {item.isCover && (
+              <Box component="span" sx={RIBBON_SX}>
+                BÌA
+              </Box>
+            )}
+            <Box className={ACTIONS_CLASS} sx={ACTIONS_SX}>
               <button type="button" className="pf-icon-btn is-danger" onClick={item.onDelete} title="Xoá ảnh">
                 ✕
               </button>
@@ -89,16 +164,16 @@ export default function ProductImagesManager(props: ProductImagesManagerProps) {
                   ★
                 </button>
               )}
-            </div>
-          </div>
+            </Box>
+          </Box>
         ))}
 
-        <label className="pf-image-add">
+        <Box component="label" sx={ADD_SX}>
           <span style={{ fontSize: 18, lineHeight: 1 }}>+</span>
           Thêm ảnh
           <input type="file" hidden multiple accept={ALLOWED_IMAGE_ACCEPT} onChange={handleFileInput} />
-        </label>
-      </div>
+        </Box>
+      </Box>
     </div>
   )
 }
