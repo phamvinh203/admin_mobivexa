@@ -152,31 +152,37 @@ export default function PaymentsPage() {
           </Typography>
         </Box>
 
-        {/* Sổ giao dịch được webhook SePay cập nhật bất đồng bộ, mà staleTime là 5
-            phút và refetchOnWindowFocus bị chặn theo — không có nút này thì cách duy
-            nhất để thấy tiền mới về là tải lại cả trang. "Đồng bộ SePay" không thay
-            thế được: nó gọi thật ra API SePay và bị giới hạn 10 lần/phút. */}
-        <Button
-          variant="text"
-          startIcon={<RefreshRounded fontSize="small" />}
-          onClick={() => {
-            refetch()
-            refetchStats()
-          }}
-          disabled={isFetching}
-          sx={{ textTransform: 'none', fontWeight: 600, color: BRAND.slate, flexShrink: 0 }}
-        >
-          Làm mới
-        </Button>
+        {/* Hai nút nằm chung một nhóm để cụm lại bên phải tiêu đề — để lẻ từng nút
+            làm con trực tiếp của hàng space-between thì "Làm mới" bị đẩy vào giữa
+            trang, trông lửng lơ. "Làm mới" là thao tác phụ nên dùng nút text;
+            "Đồng bộ SePay" là hành động chính của trang, đứng ngoài cùng phải. */}
+        <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+          {/* Sổ giao dịch được webhook SePay cập nhật bất đồng bộ, mà staleTime là 5
+              phút và refetchOnWindowFocus bị chặn theo — không có nút này thì cách duy
+              nhất để thấy tiền mới về là tải lại cả trang. "Đồng bộ SePay" không thay
+              thế được: nó gọi thật ra API SePay và bị giới hạn 10 lần/phút. */}
+          <Button
+            variant="text"
+            startIcon={<RefreshRounded fontSize="small" />}
+            onClick={() => {
+              refetch()
+              refetchStats()
+            }}
+            disabled={isFetching}
+            sx={{ textTransform: 'none', fontWeight: 600, color: BRAND.slate }}
+          >
+            Làm mới
+          </Button>
 
-        <Button
-          variant="outlined"
-          startIcon={<SyncRounded fontSize="small" />}
-          onClick={() => setConfirmSync(true)}
-          sx={{ textTransform: 'none', fontWeight: 600, color: BRAND.teal, borderColor: BRAND.teal, flexShrink: 0 }}
-        >
-          Đồng bộ SePay
-        </Button>
+          <Button
+            variant="outlined"
+            startIcon={<SyncRounded fontSize="small" />}
+            onClick={() => setConfirmSync(true)}
+            sx={{ textTransform: 'none', fontWeight: 600, color: BRAND.teal, borderColor: BRAND.teal }}
+          >
+            Đồng bộ SePay
+          </Button>
+        </Stack>
       </Stack>
 
       {/* Nuốt lỗi ở đây là năm cái thẻ số liệu lặng lẽ biến mất, admin không phân biệt
