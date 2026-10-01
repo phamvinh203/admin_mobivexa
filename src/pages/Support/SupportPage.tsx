@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   Box,
@@ -23,7 +23,8 @@ import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import ForumRoundedIcon from '@mui/icons-material/ForumRounded'
 import { BRAND } from '../../config/brand'
-import { formatDateTime, formatDate } from '../../utils/date'
+import { formatDateTime } from '../../utils/date'
+import { getApiErrorMessage } from '../../utils/apiError'
 import Loading from '../../components/common/Loading'
 import {
   claimSupportTicket,
@@ -63,24 +64,29 @@ export default function SupportPage() {
   const [actionError, setActionError] = useState<string | null>(null)
 
   // Queue poll 5s: ticket mới của khách hiện ra mà staff không phải F5 — đây là
-  // "realtime" v1 theo đề xuất #2 (polling, không websocket).
+  // "realtime" v1 theo đề xuất #2 (polling, không websocket). keepPreviousData như
+  // mọi list page khác: đổi tab lọc giữ danh sách cũ thay vì flash Loading.
   const listQuery = useQuery({
     queryKey: ['support-tickets', statusFilter],
     queryFn: () => getSupportTickets(statusFilter === 'ALL' ? undefined : statusFilter),
     refetchInterval: 5000,
+    placeholderData: keepPreviousData,
   })
 
+  // Phiên đã CLOSED thì dừng poll — khách không nhắn được nữa, không có tin mới.
   const detailQuery = useQuery({
     queryKey: ['support-ticket', selectedId],
     queryFn: () => getSupportTicket(selectedId as string),
     enabled: selectedId !== null,
-    refetchInterval: 3000,
+    refetchInterval: (query) => (query.state.data?.status === 'CLOSED' ? false : 3000),
   })
 
   const refreshList = () => queryClient.invalidateQueries({ queryKey: ['support-tickets'] })
 
   // onSuccess nhận ticket mới từ BE — setQueryData là hiện ngay kết quả, invalidate
   // list để badge trạng thái/cột "tin cuối" bắt kịp (list tự poll 5s nên cũng tự lành).
+  // Lỗi đi qua getApiErrorMessage để lấy message tiếng Việt BE trả — 409 "Nhân viên X
+  // đã nhận phiên này" là thông báo quan trọng nhất của trang queue.
   const claimMutation = useMutation({
     mutationFn: claimSupportTicket,
     onSuccess: (ticket) => {
@@ -88,7 +94,7 @@ export default function SupportPage() {
       queryClient.setQueryData(['support-ticket', ticket.id], ticket)
       refreshList()
     },
-    onError: (err: Error) => setActionError(err.message),
+    onError: (err: unknown) => setActionError(getApiErrorMessage(err, 'Nhận phiên thất bại. Vui lòng thử lại.')),
   })
   const sendMutation = useMutation({
     mutationFn: (payload: { id: string; content: string }) => sendSupportTicketMessage(payload.id, payload.content),
@@ -97,7 +103,7 @@ export default function SupportPage() {
       queryClient.setQueryData(['support-ticket', ticket.id], ticket)
       refreshList()
     },
-    onError: (err: Error) => setActionError(err.message),
+    onError: (err: unknown) => setActionError(getApiErrorMessage(err, 'Không gửi được tin nhắn. Vui lòng thử lại.')),
   })
   const closeMutation = useMutation({
     mutationFn: closeSupportTicket,
@@ -106,7 +112,7 @@ export default function SupportPage() {
       queryClient.setQueryData(['support-ticket', ticket.id], ticket)
       refreshList()
     },
-    onError: (err: Error) => setActionError(err.message),
+    onError: (err: unknown) => setActionError(getApiErrorMessage(err, 'Đóng phiên thất bại. Vui lòng thử lại.')),
   })
 
   const tickets = listQuery.data?.tickets ?? []
@@ -116,7 +122,11 @@ export default function SupportPage() {
 
   const handleSend = () => {
     if (!ticket || draft.trim() === '') return
-    sendMutation.mutate({ id: ticket.id, content: draft }, { onSuccess: () => setDraft('') })
+    // Xoá draft NGAY khi bấm gửi (optimistic) thay vì trong onSuccess muộn — staff
+    // đổi sang phiên khác và gõ dở trong vòng 1 RTT sẽ không bị xoá oan.
+    const content = draft
+    setDraft('')
+    sendMutation.mutate({ id: ticket.id, content })
   }
 
   return (
@@ -184,11 +194,20 @@ export default function SupportPage() {
 
         {/* ─── Cột phải: khung hội thoại ─── */}
         <Paper sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 520 }} variant="outlined">
-          {!ticket ? (
+          {selectedId === null ? (
             <EmptyHint />
-          ) : detailQuery.isLoading ? (
+          ) : detailQuery.isPending ? (
+            // Chưa có data của phiên đang chọn — Loading thay vì EmptyHint (EmptyHint
+            // ở đây là nói dối UI: row bên trái đang selected mà khung phải bảo "chọn đi").
             <Loading fullScreen={false} />
-          ) : (
+          ) : detailQuery.isError ? (
+            <Box sx={{ m: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5, maxWidth: 320 }}>
+              <Alert severity="error">Không tải được phiên này — có thể vừa bị xoá hoặc mất kết nối.</Alert>
+              <Button variant="outlined" size="small" onClick={() => detailQuery.refetch()}>
+                Thử lại
+              </Button>
+            </Box>
+          ) : ticket ? (
             <Conversation
               ticket={ticket}
               draft={draft}
@@ -199,7 +218,7 @@ export default function SupportPage() {
               isBusy={isBusy}
               isSending={sendMutation.isPending}
             />
-          )}
+          ) : null}
 
           {actionError && (
             <Alert severity="error" sx={{ m: 1.5 }} onClose={() => setActionError(null)}>
@@ -269,7 +288,16 @@ function Conversation({
   isSending: boolean
 }) {
   const isClosed = ticket.status === 'CLOSED'
-  const isMine = ticket.claimedByName !== null
+
+  // Tự cuộn xuống tin mới nhất — chỉ khi staff đang ở gần đáy (đang theo dõi hội
+  // thoại); đang lướt đọc lại lịch sử thì không giật trang.
+  const threadRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const thread = threadRef.current
+    if (!thread) return
+    const nearBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120
+    if (nearBottom) thread.scrollTop = thread.scrollHeight
+  }, [ticket.messages.length, ticket.id])
 
   return (
     <>
@@ -308,7 +336,12 @@ function Conversation({
       </Box>
 
       {/* Hội thoại */}
-      <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 2, py: 2, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+      <Box
+        ref={threadRef}
+        role="log"
+        aria-live="polite"
+        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 2, py: 2, display: 'flex', flexDirection: 'column', gap: 1.25 }}
+      >
         {ticket.messages.map((message) => (
           <MessageRow key={message.id} message={message} />
         ))}
@@ -328,6 +361,8 @@ function Conversation({
           onChange={(e) => onDraftChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
+              // Guard IME tiếng Việt — Enter chốt từ đang composition không được gửi
+              if (e.nativeEvent.isComposing) return
               e.preventDefault()
               handleSendSafe(draft, isSending, onSend)
             }
@@ -342,7 +377,7 @@ function Conversation({
           <SendRoundedIcon fontSize="small" />
         </IconButton>
       </Box>
-      {!isClosed && isMine && ticket.status === 'IN_PROGRESS' && (
+      {ticket.status === 'OPEN' && (
         <Typography variant="caption" sx={{ px: 1.5, pb: 1, display: 'block', color: 'text.disabled' }}>
           Trả lời luôn là đã nhận phiên — khách thấy tin trong tối đa 5 giây.
         </Typography>
@@ -386,7 +421,7 @@ function MessageRow({ message }: { message: SupportMessage }) {
           {message.content}
         </Typography>
         <Typography variant="caption" sx={{ display: 'block', textAlign: 'right', color: 'text.disabled' }}>
-          {formatDate(message.createdAt)} · {new Date(message.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+          {formatDateTime(message.createdAt)}
         </Typography>
       </Box>
     </Box>
