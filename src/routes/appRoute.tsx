@@ -18,12 +18,16 @@ import OrdersPage from '../pages/Orders/OrdersPage'
 import PaymentsPage from '../pages/Payments/PaymentsPage'
 import ReviewsPage from '../pages/Reviews/ReviewsPage'
 import CouponsPage from '../pages/Coupons/CouponsPage'
+import BlogPostsPage from '../pages/BlogPosts/BlogPostsPage'
+import BlogCategoriesPage from '../pages/BlogCategories/BlogCategoriesPage'
+import BlogTagsPage from '../pages/BlogTags/BlogTagsPage'
 import Loading from '../components/common/Loading'
 import { isAuthenticated } from '../utils/auth'
 
-// Trang này kéo theo cả TipTap/ProseMirror (~110KB gzip) mà phần lớn phiên làm việc
+// Hai trang này kéo theo cả TipTap/ProseMirror (~110KB gzip) mà phần lớn phiên làm việc
 // không mở tới — tải riêng thay vì nhét vào bundle khởi động của mọi route.
 const ProductFormPage = lazy(() => import('../pages/Products/ProductFormPage'))
+const BlogPostFormPage = lazy(() => import('../pages/BlogPosts/BlogPostFormPage'))
 
 function RequireAuth() {
   if (!isAuthenticated()) {
@@ -94,6 +98,11 @@ export default function AppRoutes() {
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/reviews" element={<ReviewsPage />} />
             <Route path="/coupons" element={<CouponsPage />} />
+            <Route path="/blog/posts" element={<BlogPostsPage />} />
+            <Route path="/blog/posts/new" element={<BlogPostFormPage />} />
+            <Route path="/blog/posts/:id/edit" element={<BlogPostFormPage />} />
+            <Route path="/blog/categories" element={<BlogCategoriesPage />} />
+            <Route path="/blog/tags" element={<BlogTagsPage />} />
             <Route path="*" element={<ErrorPage />} />
           </Route>
         </Route>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Placeholder } from '@tiptap/extensions'
@@ -6,26 +6,48 @@ import Image from '@tiptap/extension-image'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { toast } from 'react-toastify'
-import { ALLOWED_IMAGE_ACCEPT, ALLOWED_IMAGE_TYPES } from '../../utils/imageUpload'
+import { ALLOWED_IMAGE_ACCEPT, ALLOWED_IMAGE_TYPES, validateImageFile } from '../../utils/imageUpload'
+import { getApiErrorMessage } from '../../utils/apiError'
 
 interface RichTextEditorProps {
   value: string
   onChange: (html: string) => void
+  /** Có prop này = chế độ "blog": ảnh chèn nội dung tải lên qua endpoint (trả URL
+   *  Cloudinary thật) thay vì nhúng data URL base64, giới hạn nới lên 5MB (khớp
+   *  NFR-blog-006), ẩn nút "Chèn ảnh từ URL" (FR-blog-017 cấm ảnh ngoài hệ thống),
+   *  và thêm nút H2 (mục lục trang chi tiết dựa trên H2/H3). Không truyền = giữ
+   *  nguyên hành vi mô tả sản phẩm cũ (base64, giới hạn 2MB, có nút URL). */
+  onUploadImage?: (file: File) => Promise<string>
+  /** Chế độ blog (RVW-026): báo lên cha đang có ảnh chèn nội dung upload dở hay
+   *  không, để khoá nút Lưu — bấm Lưu trước khi ảnh chèn xong thì ảnh đó không
+   *  vào bài. Bộ đếm ĐƠN GIẢN (không phân biệt N ảnh cùng lúc): `true` khi có
+   *  ÍT NHẤT 1 lượt `insertImages` đang chạy, `false` khi lượt CUỐI xong — đủ
+   *  cho mục đích khoá nút, không cần chính xác tuyệt đối từng ảnh một. */
+  onUploadingChange?: (uploading: boolean) => void
 }
 
 /** Ảnh dán vào mô tả được nhúng thẳng dưới dạng data URL nên nằm luôn trong chuỗi
  *  HTML gửi lên API — giới hạn chặt hơn ảnh sản phẩm (5MB) để mô tả không phình
- *  tới mức vỡ giới hạn body. Khi backend có endpoint upload trả URL thì chỉ cần
- *  thay `readAsDataUrl` bằng lời gọi upload đó, phần còn lại giữ nguyên. */
+ *  tới mức vỡ giới hạn body. Chế độ có `onUploadImage` tải ảnh lên endpoint riêng
+ *  nên dùng chung giới hạn 5MB của hệ thống (`validateImageFile`) thay vì mức
+ *  2MB này. */
 const MAX_INLINE_IMAGE_MB = 2
 
 // Khai báo ở cấp module: useEditor so sánh mảng extensions theo tham chiếu, tạo
 // mới mỗi lần render sẽ khiến nó gọi setOptions() lại sau từng phím gõ.
 // allowBase64 cần cho cả hai chiều: chèn ảnh mới và parse lại mô tả đã lưu.
+// Chế độ blog tắt allowBase64 (ADR-blog-005 — ảnh chỉ chấp nhận từ Cloudinary hệ
+// thống, không nhúng base64) — hai mảng module-level riêng để mỗi chế độ vẫn giữ
+// đúng một tham chiếu ổn định qua các lần render.
 const EXTENSIONS = [
   StarterKit,
   Placeholder.configure({ placeholder: 'Mô tả sản phẩm...' }),
   Image.configure({ allowBase64: true }),
+]
+const EXTENSIONS_UPLOAD = [
+  StarterKit,
+  Placeholder.configure({ placeholder: 'Nội dung bài viết...' }),
+  Image.configure({ allowBase64: false }),
 ]
 
 function imageFilesFrom(data: DataTransfer | null): File[] {
@@ -51,14 +73,36 @@ function readAsDataUrl(file: File): Promise<string> {
 
 /** Đọc song song rồi chèn tuần tự: các lần đọc file độc lập nhau, chỉ khâu chèn mới
  *  cần đúng thứ tự vì replaceSelectionWith đẩy con trỏ ra sau ảnh vừa chèn.
- *  Đặt con trỏ về `dropPos` trước để thả ảnh đúng chỗ. */
-async function insertImages(view: EditorView, files: File[], dropPos?: number) {
+ *  Đặt con trỏ về `dropPos` trước để thả ảnh đúng chỗ.
+ *
+ *  Có `upload` (chế độ blog) thì gọi nó lấy URL Cloudinary thật thay vì đọc data
+ *  URL, dùng `validateImageFile` (giới hạn 5MB + kiểm đuôi file, khớp
+ *  NFR-blog-006/RVW-026 — trước đây chỉ kiểm MIME nên `.jfif` lọt qua client
+ *  rồi mới bị BE trả 400) và báo ĐÚNG lỗi thật từ BE khi upload thất bại thay
+ *  vì nuốt lỗi thành 1 câu chung (RVW-026). Chế độ sản phẩm (không có `upload`)
+ *  giữ NGUYÊN 100% hành vi cũ — dev-notes đã cam kết. */
+async function insertImages(
+  view: EditorView,
+  files: File[],
+  dropPos?: number,
+  upload?: (file: File) => Promise<string>,
+  onUploadingChange?: (uploading: boolean) => void,
+) {
   if (dropPos !== undefined) {
     const selection = TextSelection.near(view.state.doc.resolve(dropPos))
     view.dispatch(view.state.tr.setSelection(selection))
   }
 
   const accepted = files.filter((file) => {
+    if (upload) {
+      const error = validateImageFile(file)
+      if (error) {
+        toast.error(error)
+        return false
+      }
+      return true
+    }
+    // Chế độ sản phẩm — giữ NGUYÊN 100% (2MB, chỉ kiểm MIME, không kiểm đuôi file).
     if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
       toast.error('Ảnh trong mô tả chỉ chấp nhận JPG, PNG, WebP')
       return false
@@ -70,42 +114,60 @@ async function insertImages(view: EditorView, files: File[], dropPos?: number) {
     return true
   })
 
-  const images = await Promise.all(
-    accepted.map((file) =>
-      readAsDataUrl(file)
-        .then((src) => ({ src, alt: file.name }))
-        .catch(() => null),
-    ),
-  )
+  if (!accepted.length) return
 
-  for (const image of images) {
-    if (!image) {
-      toast.error('Không đọc được ảnh vừa dán')
-      continue
+  onUploadingChange?.(true)
+  try {
+    const images = await Promise.all(
+      accepted.map((file) =>
+        (upload ? upload(file) : readAsDataUrl(file))
+          .then((src) => ({ src, alt: file.name }))
+          .catch((err: unknown) => {
+            // Chế độ blog: hiện ĐÚNG message BE trả (E-blog-006, 413, lỗi mạng...).
+            // Chế độ sản phẩm: giữ nguyên câu cũ, lỗi FileReader không có message BE.
+            toast.error(upload ? getApiErrorMessage(err, 'Không tải được ảnh lên') : 'Không đọc được ảnh vừa dán')
+            return null
+          }),
+      ),
+    )
+
+    for (const image of images) {
+      if (!image) continue
+      const node = view.state.schema.nodes.image.create(image)
+      view.dispatch(view.state.tr.replaceSelectionWith(node))
     }
-    const node = view.state.schema.nodes.image.create(image)
-    view.dispatch(view.state.tr.replaceSelectionWith(node))
+  } finally {
+    onUploadingChange?.(false)
   }
 }
 
-// Cũng ở cấp module vì hai handler không phụ thuộc props — xem chú thích EXTENSIONS.
-const EDITOR_PROPS = {
-  handlePaste: (view: EditorView, event: ClipboardEvent) => {
-    const files = imageFilesFrom(event.clipboardData)
-    if (!files.length) return false // không phải ảnh: để TipTap dán text/HTML như cũ
-    event.preventDefault()
-    void insertImages(view, files)
-    return true
-  },
-  handleDrop: (view: EditorView, event: DragEvent, _slice: unknown, moved: boolean) => {
-    if (moved) return false // kéo-thả nội dung có sẵn trong chính editor
-    const files = imageFilesFrom(event.dataTransfer)
-    if (!files.length) return false
-    event.preventDefault()
-    const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos
-    void insertImages(view, files, pos)
-    return true
-  },
+/** `upload`/`onUploadingChange` là tham chiếu ổn định ở cả hai nơi gọi (không
+ *  truyền = `undefined`; chế độ blog truyền thẳng `uploadBlogContentImage`/
+ *  `setUploadingImages` — hàm top-level và setter của `useState` đều ổn định,
+ *  không bọc arrow function inline) nên `useMemo([upload, onUploadingChange])`
+ *  ở dưới không tạo lại `editorProps` theo từng phím gõ (xem chú thích EXTENSIONS). */
+function makeEditorProps(
+  upload: ((file: File) => Promise<string>) | undefined,
+  onUploadingChange: ((uploading: boolean) => void) | undefined,
+) {
+  return {
+    handlePaste: (view: EditorView, event: ClipboardEvent) => {
+      const files = imageFilesFrom(event.clipboardData)
+      if (!files.length) return false // không phải ảnh: để TipTap dán text/HTML như cũ
+      event.preventDefault()
+      void insertImages(view, files, undefined, upload, onUploadingChange)
+      return true
+    },
+    handleDrop: (view: EditorView, event: DragEvent, _slice: unknown, moved: boolean) => {
+      if (moved) return false // kéo-thả nội dung có sẵn trong chính editor
+      const files = imageFilesFrom(event.dataTransfer)
+      if (!files.length) return false
+      event.preventDefault()
+      const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos
+      void insertImages(view, files, pos, upload, onUploadingChange)
+      return true
+    },
+  }
 }
 
 interface ToolbarButtonProps {
@@ -129,15 +191,22 @@ function ToolbarButton({ active, onClick, label, title }: ToolbarButtonProps) {
   )
 }
 
-export default function RichTextEditor({ value, onChange }: RichTextEditorProps) {
+export default function RichTextEditor({ value, onChange, onUploadImage, onUploadingChange }: RichTextEditorProps) {
+  const isBlogMode = Boolean(onUploadImage)
+
   // HTML lần cuối chính editor phát ra — dùng để nhận biết `value` mới đến từ
   // bên ngoài hay chỉ là tiếng vọng của phím vừa gõ, khỏi serialize lại lần hai.
   const lastEmittedRef = useRef(value)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const editorProps = useMemo(
+    () => makeEditorProps(onUploadImage, onUploadingChange),
+    [onUploadImage, onUploadingChange],
+  )
+
   const editor = useEditor({
-    extensions: EXTENSIONS,
-    editorProps: EDITOR_PROPS,
+    extensions: isBlogMode ? EXTENSIONS_UPLOAD : EXTENSIONS,
+    editorProps,
     content: value,
     onUpdate: ({ editor: e }) => {
       const html = e.getHTML()
@@ -161,7 +230,7 @@ export default function RichTextEditor({ value, onChange }: RichTextEditorProps)
     event.target.value = ''
     if (!files.length) return
     editor.commands.focus()
-    await insertImages(editor.view, files)
+    await insertImages(editor.view, files, undefined, onUploadImage, onUploadingChange)
   }
 
   const insertImageUrl = () => {
@@ -220,11 +289,19 @@ export default function RichTextEditor({ value, onChange }: RichTextEditorProps)
           title="Gạch ngang"
         />
         <span className="pf-editor-sep" />
+        {isBlogMode && (
+          <ToolbarButton
+            active={editor.isActive('heading', { level: 2 })}
+            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+            label="H2"
+            title="Tiêu đề 2 (mục lục)"
+          />
+        )}
         <ToolbarButton
           active={editor.isActive('heading', { level: 3 })}
           onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-          label="H"
-          title="Tiêu đề"
+          label={isBlogMode ? 'H3' : 'H'}
+          title={isBlogMode ? 'Tiêu đề 3 (mục lục)' : 'Tiêu đề'}
         />
         <ToolbarButton
           active={editor.isActive('bulletList')}
@@ -257,7 +334,7 @@ export default function RichTextEditor({ value, onChange }: RichTextEditorProps)
           label="🖼"
           title="Chèn ảnh từ máy"
         />
-        <ToolbarButton active={false} onClick={insertImageUrl} label="URL" title="Chèn ảnh từ URL" />
+        {!isBlogMode && <ToolbarButton active={false} onClick={insertImageUrl} label="URL" title="Chèn ảnh từ URL" />}
       </div>
       <input
         ref={fileInputRef}
