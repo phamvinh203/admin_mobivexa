@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   Container,
   InputAdornment,
   MenuItem,
@@ -20,7 +21,11 @@ import {
   Typography,
 } from '@mui/material'
 import { RefreshRounded, SearchRounded, SyncRounded } from '@mui/icons-material'
-import { getPaymentStats, getTransactions } from '../../services/PaymentServices/PaymentServices'
+import {
+  getPaymentStats,
+  getTransactions,
+  getUnmatchedTransactions,
+} from '../../services/PaymentServices/PaymentServices'
 import type { PaymentStats, PaymentTransaction, SePayTxStatus } from '../../services/PaymentServices/PaymentTypes'
 import { TX_STATUSES, TX_STATUS_META } from '../../components/Payment/txStatus'
 import TransactionRow from '../../components/Payment/TransactionRow'
@@ -77,6 +82,9 @@ export default function PaymentsPage() {
   const [orderCode, setOrderCode] = useState('')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+  // Bật = bỏ dropdown trạng thái, đi thẳng endpoint chuyên dụng /transactions/unmatched
+  // (server ép UNMATCHED) — đường tắt tới hàng chờ cần xử lý tay.
+  const [unmatchedOnly, setUnmatchedOnly] = useState(false)
 
   const debouncedOrderCode = useDebouncedValue(orderCode, 400).trim()
 
@@ -85,18 +93,22 @@ export default function PaymentsPage() {
     isError: isStatsError,
     refetch: refetchStats,
   } = useQuery({ queryKey: ['payment-stats'], queryFn: getPaymentStats })
+  const unmatchedCount = stats?.unmatchedTransactions.count ?? 0
 
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
-    queryKey: ['payment-transactions', page, rowsPerPage, statusFilter, debouncedOrderCode, fromDate, toDate],
-    queryFn: () =>
-      getTransactions({
+    queryKey: ['payment-transactions', unmatchedOnly, page, rowsPerPage, statusFilter, debouncedOrderCode, fromDate, toDate],
+    queryFn: () => {
+      const common = {
         page: page + 1,
         limit: rowsPerPage,
-        status: statusFilter === 'ALL' ? undefined : statusFilter,
         orderCode: debouncedOrderCode || undefined,
         from: fromDate || undefined,
         to: toDate || undefined,
-      }),
+      }
+      return unmatchedOnly
+        ? getUnmatchedTransactions(common)
+        : getTransactions({ ...common, status: statusFilter === 'ALL' ? undefined : statusFilter })
+    },
     placeholderData: keepPreviousData,
   })
 
@@ -104,13 +116,23 @@ export default function PaymentsPage() {
   // Danh sách co lại (xoá/lọc/gán xong) có thể bỏ lại trang đang đứng ở ngoài
   // vùng dữ liệu — kéo về trang cuối hợp lệ thay vì hiện bảng rỗng.
   clampTo(data?.pagination.total)
-  const hasFilter = statusFilter !== 'ALL' || Boolean(orderCode) || Boolean(fromDate) || Boolean(toDate)
+  const hasFilter = statusFilter !== 'ALL' || unmatchedOnly || Boolean(orderCode) || Boolean(fromDate) || Boolean(toDate)
 
   const clearFilters = () => {
     setStatusFilter('ALL')
+    setUnmatchedOnly(false)
     setOrderCode('')
     setFromDate('')
     setToDate('')
+    resetToFirstPage()
+  }
+
+  // Endpoint chuyên dụng ép UNMATCHED nên khi bật chip, dropdown trạng thái tạm
+  // vô nghĩa — reset về ALL để khi tắt chip không nhảy về một trạng thái cũ lạ.
+  const toggleUnmatched = () => {
+    const next = !unmatchedOnly
+    setUnmatchedOnly(next)
+    if (next) setStatusFilter('ALL')
     resetToFirstPage()
   }
 
@@ -205,6 +227,7 @@ export default function PaymentsPage() {
             setStatusFilter(e.target.value as StatusFilter)
             resetToFirstPage()
           }}
+          disabled={unmatchedOnly}
           sx={{ minWidth: { xs: '100%', sm: 180 } }}
         >
           <MenuItem value="ALL">Tất cả trạng thái</MenuItem>
@@ -239,6 +262,21 @@ export default function PaymentsPage() {
           }}
           slotProps={{ inputLabel: { shrink: true } }}
           sx={{ minWidth: { xs: '100%', sm: 150 } }}
+        />
+
+        {/* Lọc nhanh hàng chờ xử lý tay — bấm là thấy ngay tiền đã về nhưng chưa
+            gán được đơn, không phải mở dropdown chọn trạng thái rồi dò từng dòng. */}
+        <Chip
+          clickable
+          onClick={toggleUnmatched}
+          label={unmatchedOnly ? 'Đang xem: chưa khớp đơn' : unmatchedCount > 0 ? `Chưa khớp đơn (${unmatchedCount})` : 'Chưa khớp đơn'}
+          variant={unmatchedOnly ? 'filled' : 'outlined'}
+          sx={{
+            alignSelf: 'center',
+            ...(unmatchedOnly
+              ? { bgcolor: BRAND.teal, color: BRAND.ink, fontWeight: 700 }
+              : { borderColor: BRAND.slate, color: BRAND.slate }),
+          }}
         />
 
         {hasFilter && (
