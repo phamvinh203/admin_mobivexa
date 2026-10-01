@@ -11,10 +11,12 @@
   --brand-slate: #556066;
   --brand-danger: #d64545;
 
-  /* Chỉ dùng trong CSS, không có trong brand.ts */
+  /* Bổ sung cho brand.ts — cùng giá trị, sửa một bên thì sửa cả hai */
   --brand-gold: #c89b3c;
   --brand-line: rgba(16, 19, 22, 0.14);
   --brand-line-soft: rgba(16, 19, 22, 0.08);
+  --brand-line-strong: rgba(16, 19, 22, 0.2);
+  --brand-surface-tint: rgba(16, 19, 22, 0.03);
   --brand-grid-line: rgba(16, 19, 22, 0.04);
 }
 

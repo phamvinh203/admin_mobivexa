@@ -7,7 +7,7 @@ import type { SxProps, Theme } from '@mui/material/styles'
 /** Cột các ô nhập của một thẻ. */
 export const FIELDS_SX = { display: 'flex', flexDirection: 'column', gap: '22px' } satisfies SxProps<Theme>
 
-export const HINT_SX = { fontSize: '11.5px', color: 'var(--pf-slate)' }
+export const HINT_SX = { fontSize: '12px', color: 'var(--brand-slate)' }
 
 /** Nền của ô nhập và ô chọn: chỉ một gạch chân, đổi màu khi được chọn. */
 const CONTROL_SX = {

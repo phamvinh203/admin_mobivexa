@@ -15,10 +15,14 @@ import {
   Stack,
   TextField,
   Typography,
+  useMediaQuery,
 } from '@mui/material'
+import type { Theme } from '@mui/material/styles'
 import { Close } from '@mui/icons-material'
 import { createBlogCategory, updateBlogCategory } from '../../services/BlogCategoryServices/BlogCategoryServices'
 import type { BlogCategory, BlogCategoryFormValues } from '../../services/BlogCategoryServices/BlogCategoryTypes'
+import { useConfirmDialogClose } from '../../hooks/useConfirmDialogClose'
+import ConfirmDiscardDialog from '../../components/common/ConfirmDiscardDialog'
 import { BRAND } from '../../config/brand'
 import { useEntityMutation } from '../../hooks/useEntityMutation'
 
@@ -68,9 +72,14 @@ export default function BlogCategoryFormDialog({ open, onClose, category, parent
   const isEditing = Boolean(category)
   const queryClient = useQueryClient()
 
-  const { register, handleSubmit, reset, control, formState: { errors } } = useForm<BlogCategoryFormFields>({
+  // Dialog co giãn thành toàn màn hình trên điện thoại.
+  const fullScreen = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'))
+
+  const { register, handleSubmit, reset, control, formState: { errors, isDirty } } = useForm<BlogCategoryFormFields>({
     defaultValues: EMPTY_VALUES,
+    mode: 'onBlur',
   })
+  const { requestClose, discardAndClose, keepEditing, confirming } = useConfirmDialogClose(onClose, isDirty)
 
   const hasChildren = Boolean(category?._count && category._count.children > 0)
 
@@ -104,16 +113,18 @@ export default function BlogCategoryFormDialog({ open, onClose, category, parent
   }
 
   return (
+    <>
     <Dialog
       open={open}
-      onClose={mutation.isPending ? undefined : onClose}
+      onClose={mutation.isPending ? undefined : requestClose}
       maxWidth="sm"
       fullWidth
+      fullScreen={fullScreen}
       slotProps={{ transition: { onExited: () => mutation.reset() } }}
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {isEditing ? 'Sửa danh mục bài viết' : 'Thêm danh mục bài viết'}
-        <IconButton onClick={onClose} size="small" disabled={mutation.isPending}>
+        <IconButton onClick={requestClose} size="small" disabled={mutation.isPending}>
           <Close fontSize="small" />
         </IconButton>
       </DialogTitle>
@@ -198,13 +209,13 @@ export default function BlogCategoryFormDialog({ open, onClose, category, parent
         </DialogContent>
 
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={onClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
+          <Button onClick={requestClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
             Huỷ
           </Button>
           <Button
             type="submit"
             variant="contained"
-            disabled={mutation.isPending}
+            loading={mutation.isPending}
             sx={{ bgcolor: BRAND.teal, textTransform: 'none', fontWeight: 600, '&:hover': { bgcolor: BRAND.tealHover } }}
           >
             {isEditing ? 'Lưu thay đổi' : 'Tạo danh mục'}
@@ -212,5 +223,8 @@ export default function BlogCategoryFormDialog({ open, onClose, category, parent
         </DialogActions>
       </Box>
     </Dialog>
+
+    <ConfirmDiscardDialog open={confirming} onDiscard={discardAndClose} onKeep={keepEditing} />
+    </>
   )
 }

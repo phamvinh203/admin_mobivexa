@@ -1,33 +1,37 @@
-import type { ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from 'react'
 import type { UseFormRegisterReturn } from 'react-hook-form'
 import MuiSwitch from '@mui/material/Switch'
 import Box from '@mui/material/Box'
 import type { SxProps, Theme } from '@mui/material/styles'
 import { HINT_SX } from './formStyles'
 
-const ERROR_TEXT_SX = { fontSize: '11.5px', color: 'var(--pf-danger)' }
+const ERROR_TEXT_SX = { fontSize: '12px', color: 'var(--brand-danger)' }
 
 /** Vạch góc kiểu bản vẽ kỹ thuật, đè lên viền thẻ nên lệch ra ngoài 1px. */
 const CORNERS = [
-  { top: '-1px', left: '-1px', borderTop: '2px solid var(--pf-teal)', borderLeft: '2px solid var(--pf-teal)' },
-  { top: '-1px', right: '-1px', borderTop: '2px solid var(--pf-teal)', borderRight: '2px solid var(--pf-teal)' },
-  { bottom: '-1px', left: '-1px', borderBottom: '2px solid var(--pf-teal)', borderLeft: '2px solid var(--pf-teal)' },
-  { bottom: '-1px', right: '-1px', borderBottom: '2px solid var(--pf-teal)', borderRight: '2px solid var(--pf-teal)' },
+  { top: '-1px', left: '-1px', borderTop: '2px solid var(--brand-teal)', borderLeft: '2px solid var(--brand-teal)' },
+  { top: '-1px', right: '-1px', borderTop: '2px solid var(--brand-teal)', borderRight: '2px solid var(--brand-teal)' },
+  { bottom: '-1px', left: '-1px', borderBottom: '2px solid var(--brand-teal)', borderLeft: '2px solid var(--brand-teal)' },
+  { bottom: '-1px', right: '-1px', borderBottom: '2px solid var(--brand-teal)', borderRight: '2px solid var(--brand-teal)' },
 ]
 
-/** Một thẻ nội dung của form sản phẩm: khung, vạch góc, tiêu đề và đường kẻ chạy
- *  hết phần còn lại của hàng.
+/** Một thẻ nội dung của form: khung, vạch góc, tiêu đề và đường kẻ chạy hết phần
+ *  còn lại của hàng.
  *
- *  Gộp lại thành một component vì năm mảnh đó luôn đi cùng nhau — trước đây mỗi
- *  mục phải chép lại đúng năm dòng JSX ấy, sáu mục là sáu lần chép. */
+ *  Dùng token `--brand-*` (nạp toàn cục từ index.css) chứ không phải bí danh
+ *  `--pf-*` của productForm.css — primitives này còn được các dialog trên trang
+ *  danh sách dùng, nơi productForm.css không được nạp. */
 export function SectionCard({
   title,
-  delay,
+  delay = 0,
+  compact = false,
   children,
 }: {
   title: ReactNode
   /** Độ trễ hiệu ứng hiện dần, để các thẻ không ập vào cùng lúc. */
-  delay: number
+  delay?: number
+  /** Bản gọn cho dialog thêm/sửa: bớt đệm, tiêu đề nhỏ, bỏ vạch góc. */
+  compact?: boolean
   children: ReactNode
 }) {
   return (
@@ -37,27 +41,34 @@ export function SectionCard({
       style={{ animationDelay: `${delay}ms` }}
       sx={{
         position: 'relative',
-        background: 'var(--pf-card)',
-        border: '1px solid var(--pf-line)',
-        padding: '30px 32px 34px',
+        background: '#ffffff',
+        border: '1px solid var(--brand-line)',
+        padding: compact ? '22px 24px 26px' : '30px 32px 34px',
       }}
     >
-      {CORNERS.map((corner, i) => (
-        <Box
-          key={i}
-          component="span"
-          sx={{ position: 'absolute', width: '13px', height: '13px', pointerEvents: 'none', ...corner }}
-        />
-      ))}
+      {!compact &&
+        CORNERS.map((corner, i) => (
+          <Box
+            key={i}
+            component="span"
+            sx={{ position: 'absolute', width: '13px', height: '13px', pointerEvents: 'none', ...corner }}
+          />
+        ))}
 
-      <Box sx={{ display: 'flex', alignItems: 'baseline', gap: '14px', marginBottom: '24px' }}>
+      <Box sx={{ display: 'flex', alignItems: 'baseline', gap: '14px', marginBottom: compact ? '16px' : '24px' }}>
         <Box
           component="h2"
-          sx={{ fontSize: '22px', fontWeight: 500, margin: 0, color: 'var(--pf-ink)', flexShrink: 0 }}
+          sx={{
+            fontSize: compact ? '15px' : '22px',
+            fontWeight: compact ? 600 : 500,
+            margin: 0,
+            color: 'var(--brand-ink)',
+            flexShrink: 0,
+          }}
         >
           {title}
         </Box>
-        <Box component="span" sx={{ flex: 1, height: '1px', background: 'var(--pf-line-soft)' }} />
+        <Box component="span" sx={{ flex: 1, height: '1px', background: 'var(--brand-line-soft)' }} />
       </Box>
 
       {children}
@@ -70,6 +81,9 @@ interface FieldProps {
   required?: boolean
   error?: string
   hint?: string
+  /** Tự cung cấp id khi ô nhập không phải là phần tử DOM gắn được id (ví dụ
+   *  trình soạn thảo rich text) — label sẽ trỏ `htmlFor` về id này thay vì tự sinh. */
+  htmlFor?: string
   /** Chiếm trọn chiều ngang thay vì một cột, cho nội dung không phải là ô nhập
    *  đơn lẻ — ví dụ lưới ảnh chọn phiên bản. */
   wide?: boolean
@@ -77,13 +91,42 @@ interface FieldProps {
 }
 
 const LABEL_SX = {
-  fontSize: '10.5px',
+  fontSize: '12px',
   letterSpacing: '0.09em',
   textTransform: 'uppercase',
-  color: 'var(--pf-slate)',
+  color: 'var(--brand-slate)',
 } satisfies SxProps<Theme>
 
-export function Field({ label, required, error, hint, wide, children }: FieldProps) {
+/** Ô nhập là phần tử DOM (trực tiếp hoặc bọc qua `Box component="..."`) thì
+ *  label tự liên kết được; component lạ (rich text editor) thì không đụng tới. */
+const CONTROL_TAGS = ['input', 'select', 'textarea']
+
+function isFormControl(child: ReactNode): child is ReactElement {
+  if (!isValidElement(child)) return false
+  if (typeof child.type === 'string') return CONTROL_TAGS.includes(child.type)
+  if (child.type === Box) {
+    const component = (child.props as { component?: unknown }).component
+    return typeof component === 'string' && CONTROL_TAGS.includes(component)
+  }
+  return false
+}
+
+export function Field({ label, required, error, hint, htmlFor, wide, children }: FieldProps) {
+  const autoId = useId()
+  const controlId = htmlFor ?? autoId
+  // Lỗi và gợi ý dùng chung một id mô tả — tại một thời điểm chỉ một trong hai
+  // được render nên không xung đột aria-describedby.
+  const describedById = error || hint ? `${controlId}-desc` : undefined
+
+  let control = children
+  if (isFormControl(children)) {
+    control = cloneElement(children as ReactElement<{ id?: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }>, {
+      id: controlId,
+      ...(error ? { 'aria-invalid': true } : {}),
+      ...(describedById ? { 'aria-describedby': describedById } : {}),
+    })
+  }
+
   return (
     <Box
       sx={{
@@ -95,21 +138,23 @@ export function Field({ label, required, error, hint, wide, children }: FieldPro
         ...(wide ? { gridColumn: '1 / -1' } : {}),
       }}
     >
-      <Box component="label" sx={LABEL_SX}>
+      <Box component="label" htmlFor={controlId} sx={LABEL_SX}>
         {label}
         {required && (
-          <Box component="span" sx={{ color: 'var(--pf-danger)', marginLeft: '3px' }}>
+          <Box component="span" sx={{ color: 'var(--brand-danger)', marginLeft: '3px' }}>
             *
           </Box>
         )}
       </Box>
-      {children}
+      {control}
       {error ? (
-        <Box component="span" sx={ERROR_TEXT_SX}>
+        // role="alert" để screen reader đọc ngay lỗi khi xuất hiện, không cần
+        // đợi người dùng tab qua ô kế tiếp.
+        <Box component="span" id={describedById} role="alert" sx={ERROR_TEXT_SX}>
           {error}
         </Box>
       ) : hint ? (
-        <Box component="span" sx={HINT_SX}>
+        <Box component="span" id={describedById} sx={HINT_SX}>
           {hint}
         </Box>
       ) : null}
@@ -136,7 +181,7 @@ const switchSx = {
     '&.Mui-checked': {
       transform: 'translateX(16px)',
       color: '#fff',
-      '& + .MuiSwitch-track': { backgroundColor: 'var(--pf-teal)', opacity: 1 },
+      '& + .MuiSwitch-track': { backgroundColor: 'var(--brand-teal)', opacity: 1 },
     },
   },
   // Khai hai lần cho chắc: class `Mui-focusVisible` do MUI tự phát hiện, còn
@@ -144,7 +189,7 @@ const switchSx = {
   // người dùng bàn phím thấy được mình đang đứng ở đâu.
   '& .MuiSwitch-switchBase.Mui-focusVisible + .MuiSwitch-track, &:has(.MuiSwitch-input:focus-visible) .MuiSwitch-track':
     {
-      boxShadow: '0 0 0 2px var(--pf-card), 0 0 0 4px var(--pf-teal)',
+      boxShadow: '0 0 0 2px #ffffff, 0 0 0 4px var(--brand-teal)',
     },
   '& .MuiSwitch-thumb': {
     width: 16,
@@ -153,7 +198,7 @@ const switchSx = {
   },
   '& .MuiSwitch-track': {
     borderRadius: 100,
-    backgroundColor: 'var(--pf-line)',
+    backgroundColor: 'var(--brand-line)',
     opacity: 1,
   },
 }

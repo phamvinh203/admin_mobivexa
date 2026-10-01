@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactElement } from 'react'
-import { BrowserRouter, Routes, Route, Outlet, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
 import { Box } from '@mui/material'
 import Header from '../components/common/Header'
 import Footer from '../components/common/Footer'
@@ -70,43 +70,50 @@ function MainLayout() {
   )
 }
 
+// Data router thay vì BrowserRouter + Routes: useUnsavedGuard (chặn rời trang
+// khi form thêm/sửa còn thay đổi chưa lưu) dựa trên useBlocker, mà useBlocker
+// chỉ hoạt động với data router.
+const router = createBrowserRouter([
+  {
+    path: '/login',
+    element: (
+      <RedirectIfAuthed>
+        <LoginPage />
+      </RedirectIfAuthed>
+    ),
+  },
+  {
+    element: <RequireAuth />,
+    children: [
+      {
+        element: <MainLayout />,
+        children: [
+          { path: '/', element: <HomePage /> },
+          { path: '/users', element: <UsersPage /> },
+          { path: '/categories', element: <CategoriesPage /> },
+          { path: '/brands', element: <BrandsPage /> },
+          { path: '/tags', element: <TagsPage /> },
+          { path: '/inventory', element: <InventoryPage /> },
+          { path: '/products', element: <ProductsPage /> },
+          { path: '/products/new', element: <ProductFormPage /> },
+          { path: '/products/:id/edit', element: <ProductFormPage /> },
+          { path: '/banners', element: <BannersPage /> },
+          { path: '/orders', element: <OrdersPage /> },
+          { path: '/payments', element: <PaymentsPage /> },
+          { path: '/reviews', element: <ReviewsPage /> },
+          { path: '/coupons', element: <CouponsPage /> },
+          { path: '/blog/posts', element: <BlogPostsPage /> },
+          { path: '/blog/posts/new', element: <BlogPostFormPage /> },
+          { path: '/blog/posts/:id/edit', element: <BlogPostFormPage /> },
+          { path: '/blog/categories', element: <BlogCategoriesPage /> },
+          { path: '/blog/tags', element: <BlogTagsPage /> },
+          { path: '*', element: <ErrorPage /> },
+        ],
+      },
+    ],
+  },
+])
+
 export default function AppRoutes() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/login"
-          element={
-            <RedirectIfAuthed>
-              <LoginPage />
-            </RedirectIfAuthed>
-          }
-        />
-        <Route element={<RequireAuth />}>
-          <Route element={<MainLayout />}>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/users" element={<UsersPage />} />
-            <Route path="/categories" element={<CategoriesPage />} />
-            <Route path="/brands" element={<BrandsPage />} />
-            <Route path="/tags" element={<TagsPage />} />
-            <Route path="/inventory" element={<InventoryPage />} />
-            <Route path="/products" element={<ProductsPage />} />
-            <Route path="/products/new" element={<ProductFormPage />} />
-            <Route path="/products/:id/edit" element={<ProductFormPage />} />
-            <Route path="/banners" element={<BannersPage />} />
-            <Route path="/orders" element={<OrdersPage />} />
-            <Route path="/payments" element={<PaymentsPage />} />
-            <Route path="/reviews" element={<ReviewsPage />} />
-            <Route path="/coupons" element={<CouponsPage />} />
-            <Route path="/blog/posts" element={<BlogPostsPage />} />
-            <Route path="/blog/posts/new" element={<BlogPostFormPage />} />
-            <Route path="/blog/posts/:id/edit" element={<BlogPostFormPage />} />
-            <Route path="/blog/categories" element={<BlogCategoriesPage />} />
-            <Route path="/blog/tags" element={<BlogTagsPage />} />
-            <Route path="*" element={<ErrorPage />} />
-          </Route>
-        </Route>
-      </Routes>
-    </BrowserRouter>
-  )
+  return <RouterProvider router={router} />
 }

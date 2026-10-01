@@ -1,10 +1,24 @@
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { useQueryClient } from '@tanstack/react-query'
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, TextField } from '@mui/material'
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  Stack,
+  TextField,
+  useMediaQuery,
+} from '@mui/material'
+import type { Theme } from '@mui/material/styles'
 import { Close } from '@mui/icons-material'
 import { createBlogTag, updateBlogTag } from '../../services/BlogTagServices/BlogTagServices'
 import type { BlogTag, BlogTagFormValues } from '../../services/BlogTagServices/BlogTagTypes'
+import { useConfirmDialogClose } from '../../hooks/useConfirmDialogClose'
+import ConfirmDiscardDialog from '../../components/common/ConfirmDiscardDialog'
 import { BRAND } from '../../config/brand'
 import { useEntityMutation } from '../../hooks/useEntityMutation'
 
@@ -20,9 +34,14 @@ export default function BlogTagFormDialog({ open, onClose, tag }: BlogTagFormDia
   const isEditing = Boolean(tag)
   const queryClient = useQueryClient()
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<BlogTagFormValues>({
+  // Dialog co giãn thành toàn màn hình trên điện thoại.
+  const fullScreen = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'))
+
+  const { register, handleSubmit, reset, formState: { errors, isDirty } } = useForm<BlogTagFormValues>({
     defaultValues: EMPTY_VALUES,
+    mode: 'onBlur',
   })
+  const { requestClose, discardAndClose, keepEditing, confirming } = useConfirmDialogClose(onClose, isDirty)
 
   useEffect(() => {
     if (!open) return
@@ -39,16 +58,18 @@ export default function BlogTagFormDialog({ open, onClose, tag }: BlogTagFormDia
   )
 
   return (
+    <>
     <Dialog
       open={open}
-      onClose={mutation.isPending ? undefined : onClose}
+      onClose={mutation.isPending ? undefined : requestClose}
       maxWidth="xs"
       fullWidth
+      fullScreen={fullScreen}
       slotProps={{ transition: { onExited: () => mutation.reset() } }}
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {isEditing ? 'Sửa tag' : 'Thêm tag'}
-        <IconButton onClick={onClose} size="small" disabled={mutation.isPending}>
+        <IconButton onClick={requestClose} size="small" disabled={mutation.isPending}>
           <Close fontSize="small" />
         </IconButton>
       </DialogTitle>
@@ -69,13 +90,13 @@ export default function BlogTagFormDialog({ open, onClose, tag }: BlogTagFormDia
         </DialogContent>
 
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={onClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
+          <Button onClick={requestClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
             Huỷ
           </Button>
           <Button
             type="submit"
             variant="contained"
-            disabled={mutation.isPending}
+            loading={mutation.isPending}
             sx={{ bgcolor: BRAND.teal, textTransform: 'none', fontWeight: 600, '&:hover': { bgcolor: BRAND.tealHover } }}
           >
             {isEditing ? 'Lưu thay đổi' : 'Tạo tag'}
@@ -83,5 +104,8 @@ export default function BlogTagFormDialog({ open, onClose, tag }: BlogTagFormDia
         </DialogActions>
       </Box>
     </Dialog>
+
+    <ConfirmDiscardDialog open={confirming} onDiscard={discardAndClose} onKeep={keepEditing} />
+    </>
   )
 }

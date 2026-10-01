@@ -100,7 +100,12 @@ export default function PublishCard({
       )}
 
       <Box sx={{ marginTop: '18px' }}>
-        <button type="submit" className="pf-btn" style={{ width: '100%', textAlign: 'center' }} disabled={isSaving}>
+        <button
+          type="submit"
+          className={isSaving ? 'pf-btn is-loading' : 'pf-btn'}
+          style={{ width: '100%', textAlign: 'center' }}
+          disabled={isSaving}
+        >
           {isEditing ? 'Lưu thay đổi' : 'Tạo sản phẩm'}
         </button>
       </Box>

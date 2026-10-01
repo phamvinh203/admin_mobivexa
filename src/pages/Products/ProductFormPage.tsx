@@ -43,6 +43,8 @@ import RichTextEditor from './RichTextEditor'
 import './productForm.css'
 import { useEntityMutation } from '../../hooks/useEntityMutation'
 import { useObjectUrls } from '../../hooks/useObjectUrls'
+import { useUnsavedGuard } from '../../hooks/useUnsavedGuard'
+import ConfirmDiscardDialog from '../../components/common/ConfirmDiscardDialog'
 
 interface BasicFormFields {
   name: string
@@ -158,6 +160,33 @@ async function createProductWithVariantImages({
   return res
 }
 
+/** Mốc "đã lưu" để tính isDirty — dựng từ dữ liệu vừa nạp lúc mở trang và cập
+ *  nhật lại sau mỗi lần lưu thành công. Tự so theo giá trị thay vì dùng
+ *  `formState.isDirty` của react-hook-form vì phần lớn nội dung của trang (mô
+ *  tả, tag, phiên bản, thông số, ảnh) sống ngoài form đó. */
+interface SavedSnapshot {
+  name: string
+  slug: string
+  categoryId: string
+  brandId: string
+  isActive: boolean
+  isFeatured: boolean
+  description: string
+  tagIds: string[]
+  specs: SpecInput[]
+}
+
+function sameIdSet(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false
+  const sortedA = [...a].sort()
+  const sortedB = [...b].sort()
+  return sortedA.every((id, i) => id === sortedB[i])
+}
+
+function sameSpecs(a: SpecInput[], b: SpecInput[]): boolean {
+  return a.length === b.length && a.every((s, i) => s.label === b[i].label && s.value === b[i].value)
+}
+
 /** Tag: viên thuốc bấm được, chọn rồi thì đảo màu thành nền mực chữ trắng.
  *  Trạng thái chọn phải đè cả `&:hover` — bản CSS cũ không cần vì `.is-active`
  *  có độ ưu tiên cao hơn `:hover`, sang sx thì luật lồng nhau đảo lại. */
@@ -253,13 +282,20 @@ export default function ProductFormPage() {
     watch,
     setValue,
     formState: { errors },
-  } = useForm<BasicFormFields>({ defaultValues: EMPTY_VALUES })
+  } = useForm<BasicFormFields>({ defaultValues: EMPTY_VALUES, mode: 'onBlur' })
 
   // Slug tự tạo theo tên cho tới khi người dùng tự tay sửa slug — sau đó tôn
   // trọng giá trị họ đã nhập, không ghi đè nữa. Khi sửa sản phẩm có sẵn, coi
   // slug hiện tại là "đã chỉnh tay" luôn để không đổi permalink khi sửa tên.
   const slugTouchedRef = useRef(false)
-  const watchedName = watch('name')
+  // Đặt true đúng lúc lưu thành công trước khi navigate về danh sách — xem
+  // useUnsavedGuard. watch() nguyên object: isDirty phải tính lại theo từng
+  // keystroke. Đặt trước lệnh return Loading để thứ tự hook không phụ thuộc
+  // nhánh render (bản cũ gọi watch('isActive') SAU return).
+  const skipGuardRef = useRef(false)
+  const savedSnapshotRef = useRef<SavedSnapshot | null>(null)
+  const formValues = watch()
+  const watchedName = formValues.name
 
   useEffect(() => {
     if (slugTouchedRef.current) return
@@ -281,7 +317,56 @@ export default function ProductFormPage() {
     setTagIds(product.productTags.map((pt) => pt.tagId))
     setVariants(product.variants.map(toVariantRow))
     setSpecs(product.specs.map((s) => ({ label: s.label, value: s.value })))
+    savedSnapshotRef.current = {
+      name: product.name,
+      slug: product.slug,
+      categoryId: product.categoryId,
+      brandId: product.brandId,
+      isActive: product.isActive,
+      isFeatured: product.isFeatured,
+      description: product.description ?? '',
+      tagIds: product.productTags.map((pt) => pt.tagId),
+      specs: product.specs.map((s) => ({ label: s.label, value: s.value })),
+    }
   }, [product, reset])
+
+  // "Còn thay đổi chưa lưu" — nguồn của useUnsavedGuard. Ở chế độ tạo mới thì
+  // mọi nội dung đều sống ở local; ở chế độ sửa thì phiên bản/ảnh sản phẩm đã
+  // lưu ngay qua API riêng nên không tính, riêng ảnh PHIÊN BẢN chọn dở
+  // (imageDrafts) và thông số chưa bấm "Lưu thông số" vẫn tính là chưa lưu.
+  const isDirty = useMemo(() => {
+    if (!isEditing) {
+      return (
+        formValues.name !== '' ||
+        formValues.slug !== '' ||
+        formValues.categoryId !== '' ||
+        formValues.brandId !== '' ||
+        !formValues.isActive ||
+        formValues.isFeatured ||
+        description !== '' ||
+        tagIds.length > 0 ||
+        variants.length > 0 ||
+        specs.length > 0 ||
+        pendingImages.length > 0
+      )
+    }
+    const saved = savedSnapshotRef.current
+    if (!saved) return false
+    return (
+      formValues.name !== saved.name ||
+      formValues.slug !== saved.slug ||
+      formValues.categoryId !== saved.categoryId ||
+      formValues.brandId !== saved.brandId ||
+      formValues.isActive !== saved.isActive ||
+      formValues.isFeatured !== saved.isFeatured ||
+      description !== saved.description ||
+      !sameIdSet(tagIds, saved.tagIds) ||
+      !sameSpecs(specs, saved.specs) ||
+      Object.keys(imageDrafts).length > 0
+    )
+  }, [isEditing, formValues, description, tagIds, variants, specs, pendingImages, imageDrafts])
+
+  const blocker = useUnsavedGuard(isDirty, { skipNextBlockRef: skipGuardRef })
 
   const invalidateProduct = () => {
     queryClient.invalidateQueries({ queryKey: ['product', id] })
@@ -297,6 +382,9 @@ export default function ProductFormPage() {
     'Tạo sản phẩm thất bại.',
     () => {
       queryClient.invalidateQueries({ queryKey: ['products'] })
+      // Đã lưu xong, cờ này cho lần điều hướng kế tiếp đi qua tự do — nếu không
+      // guard sẽ chặn chính đường về danh sách ngay sau khi lưu.
+      skipGuardRef.current = true
       navigate('/products')
     },
   )
@@ -305,7 +393,7 @@ export default function ProductFormPage() {
     ({ values, imageChanges }: { values: UpdateProductPayload; imageChanges: VariantImageChange[] }) =>
       updateProductWithVariantImages(id as string, values, imageChanges),
     'Cập nhật sản phẩm thất bại.',
-    (_res, { imageChanges }) => {
+    (_res, { values, imageChanges }) => {
       // Ghi thẳng vào `variants` rồi mới xoá bản nháp: bỏ nháp trước thì ảnh nhảy
       // về giá trị cũ cho tới khi refetch xong.
       const savedUrls = new Map(imageChanges.map((change) => [change.variantId, change.imageUrl]))
@@ -313,6 +401,20 @@ export default function ProductFormPage() {
         prev.map((row) => (row.id && savedUrls.has(row.id) ? { ...row, imageUrl: savedUrls.get(row.id) } : row)),
       )
       setImageDrafts({})
+      // Mốc "đã lưu" = chính payload vừa gửi thành công. Thông số không nằm
+      // trong lần lưu này nên giữ nguyên mốc cũ. Các field của payload khai
+      // optional trong type nhưng onSubmitBasic luôn gửi đủ.
+      savedSnapshotRef.current = {
+        name: values.name ?? '',
+        slug: values.slug ?? '',
+        categoryId: values.categoryId ?? '',
+        brandId: values.brandId ?? '',
+        isActive: values.isActive ?? true,
+        isFeatured: values.isFeatured ?? false,
+        description: values.description ?? '',
+        tagIds: values.tagIds ?? [],
+        specs: savedSnapshotRef.current?.specs ?? [],
+      }
       invalidateProduct()
     },
   )
@@ -348,7 +450,9 @@ export default function ProductFormPage() {
     (payload: SpecInput[]) => replaceProductSpecs(id as string, payload),
     'Cập nhật thông số thất bại.',
     (res) => {
-      setSpecs(res.specs.map((s) => ({ label: s.label, value: s.value })))
+      const savedSpecs = res.specs.map((s) => ({ label: s.label, value: s.value }))
+      setSpecs(savedSpecs)
+      if (savedSnapshotRef.current) savedSnapshotRef.current = { ...savedSnapshotRef.current, specs: savedSpecs }
       invalidateProduct()
     },
   )
@@ -436,7 +540,7 @@ export default function ProductFormPage() {
     return <Loading fullScreen={false} />
   }
 
-  const watchedIsActive = watch('isActive')
+  const watchedIsActive = formValues.isActive
   const isSaving = createMutation.isPending || updateBaseMutation.isPending
 
   return (
@@ -641,7 +745,11 @@ export default function ProductFormPage() {
                   <div style={{ marginTop: 16 }}>
                     <button
                       type="button"
-                      className="pf-btn pf-btn-ghost pf-btn-sm"
+                      className={
+                        replaceSpecsMutation.isPending
+                          ? 'pf-btn pf-btn-ghost pf-btn-sm is-loading'
+                          : 'pf-btn pf-btn-ghost pf-btn-sm'
+                      }
                       disabled={replaceSpecsMutation.isPending}
                       onClick={() => replaceSpecsMutation.mutate(specs)}
                     >
@@ -654,6 +762,16 @@ export default function ProductFormPage() {
           </Box>
         </form>
       </Box>
+
+      <ConfirmDiscardDialog
+        open={blocker.state === 'blocked'}
+        onDiscard={() => {
+          if (blocker.state === 'blocked') blocker.proceed()
+        }}
+        onKeep={() => {
+          if (blocker.state === 'blocked') blocker.reset()
+        }}
+      />
     </div>
   )
 }

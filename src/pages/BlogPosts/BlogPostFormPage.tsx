@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Controller, useForm } from 'react-hook-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -17,7 +17,6 @@ import {
   Divider,
   IconButton,
   MenuItem,
-  Paper,
   Stack,
   TextField,
   Typography,
@@ -47,6 +46,9 @@ import { getBlogTags } from '../../services/BlogTagServices/BlogTagServices'
 import { slugify } from '../../utils/productCode'
 import { ALLOWED_IMAGE_ACCEPT, validateImageFile } from '../../utils/imageUpload'
 import { useEntityMutation } from '../../hooks/useEntityMutation'
+import { useUnsavedGuard } from '../../hooks/useUnsavedGuard'
+import ConfirmDiscardDialog from '../../components/common/ConfirmDiscardDialog'
+import { SectionCard } from '../../components/Product/formPrimitives'
 import { BRAND } from '../../config/brand'
 import Loading from '../../components/common/Loading'
 import RichTextEditor from '../Products/RichTextEditor'
@@ -139,17 +141,6 @@ interface SavedSnapshot {
   faqs: BlogFaqInput[]
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Paper sx={{ p: 3, borderRadius: 3, border: '1px solid rgba(16, 19, 22, 0.08)', boxShadow: 'none' }}>
-      <Typography variant="subtitle1" sx={{ fontWeight: 700, color: BRAND.ink, mb: 2 }}>
-        {title}
-      </Typography>
-      {children}
-    </Paper>
-  )
-}
-
 const COLUMN_SX = { display: 'flex', flexDirection: 'column', gap: '24px', minWidth: 0 } as const
 
 export default function BlogPostFormPage() {
@@ -187,8 +178,8 @@ export default function BlogPostFormPage() {
     watch,
     setValue,
     getValues,
-    formState: { errors },
-  } = useForm<BasicFormFields>({ defaultValues: EMPTY_VALUES })
+    formState: { errors, isDirty: basicFieldsDirty },
+  } = useForm<BasicFormFields>({ defaultValues: EMPTY_VALUES, mode: 'onBlur' })
 
   // watch() nguyên object — cùng cách ProductFormPage dùng cho auto-slug (dòng
   // comment ở đó giải thích lý do). ESLint react-hooks báo "Compilation
@@ -202,6 +193,9 @@ export default function BlogPostFormPage() {
   // trang sản phẩm (ProductFormPage). Bài đang sửa coi slug hiện tại là "đã chỉnh
   // tay" để không âm thầm đổi slug khi chỉ sửa tiêu đề.
   const slugTouchedRef = useRef(false)
+  // Đặt true đúng lúc tạo bài thành công trước khi navigate sang trang sửa —
+  // xem useUnsavedGuard.
+  const skipGuardRef = useRef(false)
   useEffect(() => {
     if (slugTouchedRef.current) return
     setValue('slug', slugify(formValues.title || ''))
@@ -256,6 +250,8 @@ export default function BlogPostFormPage() {
 
   const createMutation = useEntityMutation(createBlogPost, 'Tạo bài viết thất bại.', (res) => {
     invalidatePost()
+    // Đã lưu, lần điều hướng kế tiếp (sang trang sửa) không được bị guard chặn.
+    skipGuardRef.current = true
     navigate(`/blog/posts/${res.post.id}/edit`)
   })
 
@@ -297,15 +293,26 @@ export default function BlogPostFormPage() {
   // RVW-029: "dirty" = state đang hiển thị khác mốc `savedRef` (phía client,
   // KHÔNG phải `post` đã qua sanitize của BE). Tags/bài/sản phẩm liên quan so
   // theo TẬP id đã sắp xếp (không theo thứ tự — BE không `orderBy` tags).
-  const isDirty = Boolean(
-    savedRef.current &&
-      (!sameFormValues(formValues, savedRef.current.form) ||
-        contentHtml !== savedRef.current.contentHtml ||
-        !sameSortedIds(tags, savedRef.current.tagIds) ||
-        !sameSortedIds(relatedPosts, savedRef.current.relatedPostIds) ||
-        !sameSortedIds(relatedProducts, savedRef.current.productIds) ||
-        !sameFaqs(faqs, savedRef.current.faqs)),
-  )
+  // Bài MỚI chưa có mốc — có bất kỳ nội dung nào là đang dirty.
+  const isDirty = savedRef.current
+    ? Boolean(
+        !sameFormValues(formValues, savedRef.current.form) ||
+          contentHtml !== savedRef.current.contentHtml ||
+          !sameSortedIds(tags, savedRef.current.tagIds) ||
+          !sameSortedIds(relatedPosts, savedRef.current.relatedPostIds) ||
+          !sameSortedIds(relatedProducts, savedRef.current.productIds) ||
+          !sameFaqs(faqs, savedRef.current.faqs),
+      )
+    : Boolean(
+        basicFieldsDirty ||
+          contentHtml !== '' ||
+          tags.length > 0 ||
+          relatedPosts.length > 0 ||
+          relatedProducts.length > 0 ||
+          faqs.length > 0,
+      )
+
+  const blocker = useUnsavedGuard(isDirty, { skipNextBlockRef: skipGuardRef })
 
   // Hộp xác nhận khi phải lưu một bài ĐANG PUBLISHED (lưu lúc này đổi ngay nội
   // dung đang công khai — RVW-018) — promise-based để hàm lưu (async) `await`
@@ -489,7 +496,7 @@ export default function BlogPostFormPage() {
           }}
         >
           <Box sx={COLUMN_SX}>
-            <Section title="Thông tin cơ bản">
+            <SectionCard title="Thông tin cơ bản">
               <Stack spacing={2.5}>
                 <TextField
                   label="Tiêu đề"
@@ -541,9 +548,9 @@ export default function BlogPostFormPage() {
                   )}
                 </Box>
               </Stack>
-            </Section>
+            </SectionCard>
 
-            <Section title="Phân loại">
+            <SectionCard title="Phân loại">
               <Stack spacing={2.5}>
                 <Controller
                   name="categoryId"
@@ -606,9 +613,9 @@ export default function BlogPostFormPage() {
                   {...register('readingTimeMinutes')}
                 />
               </Stack>
-            </Section>
+            </SectionCard>
 
-            <Section title="Bài viết liên quan">
+            <SectionCard title="Bài viết liên quan">
               <AsyncMultiPicker
                 label="Bài viết liên quan"
                 values={relatedPosts}
@@ -618,9 +625,9 @@ export default function BlogPostFormPage() {
                 placeholder="Tìm theo tiêu đề..."
                 helperText="Tối đa 6 bài — hệ thống tự bổ sung bài cùng danh mục nếu chưa đủ (BR-blog-019)"
               />
-            </Section>
+            </SectionCard>
 
-            <Section title="Sản phẩm liên quan">
+            <SectionCard title="Sản phẩm liên quan">
               <AsyncMultiPicker
                 label="Sản phẩm liên quan"
                 values={relatedProducts}
@@ -629,13 +636,13 @@ export default function BlogPostFormPage() {
                 maxItems={20}
                 placeholder="Nhập tên hoặc SKU để tìm..."
               />
-            </Section>
+            </SectionCard>
 
-            <Section title="Câu hỏi thường gặp (FAQ)">
+            <SectionCard title="Câu hỏi thường gặp (FAQ)">
               <FaqEditor value={faqs} onChange={setFaqs} />
-            </Section>
+            </SectionCard>
 
-            <Section title="SEO">
+            <SectionCard title="SEO">
               <Stack spacing={2.5}>
                 <TextField
                   label="SEO Title"
@@ -684,7 +691,7 @@ export default function BlogPostFormPage() {
                   >
                     Xem trước kết quả tìm kiếm
                   </Typography>
-                  <Box sx={{ p: 2, border: '1px solid rgba(16, 19, 22, 0.08)', borderRadius: 2 }}>
+                  <Box sx={{ p: 2, border: `1px solid ${BRAND.lineSoft}`, borderRadius: 2 }}>
                     <Typography sx={{ color: '#1a0dab', fontSize: 18, lineHeight: 1.3 }} noWrap>
                       {previewTitle}
                     </Typography>
@@ -695,17 +702,18 @@ export default function BlogPostFormPage() {
                   </Box>
                 </Box>
               </Stack>
-            </Section>
+            </SectionCard>
           </Box>
 
           <Box sx={COLUMN_SX}>
-            <Section title="Lưu">
+            <SectionCard title="Lưu">
               <Stack spacing={1.5}>
                 <Button
                   type="submit"
                   fullWidth
                   variant="contained"
-                  disabled={createMutation.isPending || updateMutation.isPending || uploadingImages}
+                  loading={createMutation.isPending || updateMutation.isPending}
+                  disabled={uploadingImages}
                   sx={{ bgcolor: BRAND.teal, textTransform: 'none', fontWeight: 600, '&:hover': { bgcolor: BRAND.tealHover } }}
                 >
                   {isEditing ? 'Lưu thay đổi' : 'Lưu nháp bài viết'}
@@ -722,10 +730,10 @@ export default function BlogPostFormPage() {
                   </Typography>
                 )}
               </Stack>
-            </Section>
+            </SectionCard>
 
             {isEditing && post && (
-              <Section title="Xuất bản">
+              <SectionCard title="Xuất bản">
                 {/* key buộc remount khi trạng thái/giờ hẹn đổi (vd sau khi huỷ lịch rồi
                     hẹn lại) — tránh input giờ hẹn cục bộ của PublishPanel bị vênh với
                     dữ liệu server mà không cần thêm effect đồng bộ lại. */}
@@ -738,11 +746,11 @@ export default function BlogPostFormPage() {
                   confirmSaveIfNeeded={confirmSaveIfNeeded}
                   saveOnly={saveOnly}
                 />
-              </Section>
+              </SectionCard>
             )}
 
             {isEditing && post && (
-              <Section title="Ảnh đại diện">
+              <SectionCard title="Ảnh đại diện">
                 <Stack spacing={1.5} sx={{ alignItems: 'center' }}>
                   <Box
                     sx={{
@@ -750,11 +758,11 @@ export default function BlogPostFormPage() {
                       aspectRatio: '16 / 9',
                       borderRadius: 2,
                       overflow: 'hidden',
-                      bgcolor: 'rgba(16, 19, 22, 0.04)',
+                      bgcolor: BRAND.surfaceTint,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      border: '1px dashed rgba(16, 19, 22, 0.2)',
+                      border: `1px dashed ${BRAND.lineStrong}`,
                     }}
                   >
                     {post.coverImageUrl ? (
@@ -790,7 +798,7 @@ export default function BlogPostFormPage() {
                     )}
                   </Stack>
                 </Stack>
-              </Section>
+              </SectionCard>
             )}
           </Box>
         </Box>
@@ -828,6 +836,16 @@ export default function BlogPostFormPage() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <ConfirmDiscardDialog
+        open={blocker.state === 'blocked'}
+        onDiscard={() => {
+          if (blocker.state === 'blocked') blocker.proceed()
+        }}
+        onKeep={() => {
+          if (blocker.state === 'blocked') blocker.reset()
+        }}
+      />
     </Container>
   )
 }

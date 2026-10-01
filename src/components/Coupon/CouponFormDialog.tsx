@@ -15,10 +15,15 @@ import {
   Stack,
   TextField,
   Typography,
+  useMediaQuery,
 } from '@mui/material'
+import type { Theme } from '@mui/material/styles'
 import { Close } from '@mui/icons-material'
 import { createCoupon, updateCoupon } from '../../services/CouponServices/CouponServices'
 import type { Coupon, CouponFormValues, CouponType } from '../../services/CouponServices/CouponTypes'
+import { useConfirmDialogClose } from '../../hooks/useConfirmDialogClose'
+import ConfirmDiscardDialog from '../../components/common/ConfirmDiscardDialog'
+import { SectionCard } from '../Product/formPrimitives'
 import { useEntityMutation } from '../../hooks/useEntityMutation'
 import { BRAND } from '../../config/brand'
 
@@ -110,15 +115,20 @@ export default function CouponFormDialog({ open, onClose, coupon }: CouponFormDi
   const queryClient = useQueryClient()
   const [initialValues] = useState(emptyValues)
 
+  // Dialog co giãn thành toàn màn hình trên điện thoại.
+  const fullScreen = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'))
+
   const {
     register,
     handleSubmit,
     reset,
     control,
-    formState: { errors },
+    formState: { errors, isDirty },
     // useForm chỉ đọc defaultValues ở lần render đầu; useState với hàm khởi tạo lười
     // đảm bảo emptyValues() chạy đúng một lần thay vì mỗi render rồi vứt kết quả đi.
-  } = useForm<CouponFormFields>({ defaultValues: initialValues })
+  } = useForm<CouponFormFields>({ defaultValues: initialValues, mode: 'onBlur' })
+
+  const { requestClose, discardAndClose, keepEditing, confirming } = useConfirmDialogClose(onClose, isDirty)
 
   useEffect(() => {
     if (!open) return
@@ -157,173 +167,189 @@ export default function CouponFormDialog({ open, onClose, coupon }: CouponFormDi
   }
 
   return (
+    <>
     <Dialog
       open={open}
-      onClose={mutation.isPending ? undefined : onClose}
+      onClose={mutation.isPending ? undefined : requestClose}
       maxWidth="sm"
       fullWidth
+      fullScreen={fullScreen}
       slotProps={{ transition: { onExited: () => mutation.reset() } }}
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {isEditing ? 'Sửa mã giảm giá' : 'Thêm mã giảm giá'}
-        <IconButton onClick={onClose} size="small" disabled={mutation.isPending}>
+        <IconButton onClick={requestClose} size="small" disabled={mutation.isPending}>
           <Close fontSize="small" />
         </IconButton>
       </DialogTitle>
 
       <Box component="form" onSubmit={handleSubmit(onSubmit)}>
         <DialogContent dividers>
-          <Stack spacing={2.5}>
-            <TextField
-              label="Mã giảm giá"
-              fullWidth
-              required
-              placeholder="SUMMER2026"
-              error={Boolean(errors.code)}
-              helperText={errors.code?.message ?? 'Chữ, số, gạch ngang và gạch dưới — 3 đến 32 ký tự.'}
-              slotProps={{ htmlInput: { style: { textTransform: 'uppercase' } } }}
-              {...register('code', {
-                required: 'Vui lòng nhập mã giảm giá',
-                // Cùng biểu thức với CODE_RE ở coupon.validator.ts, kiểm tra trên bản
-                // đã viết hoa vì backend chuẩn hoá trước khi so.
-                validate: (v) =>
-                  CODE_RE.test(v.trim().toUpperCase()) ||
-                  'Mã chỉ gồm chữ, số, gạch ngang và gạch dưới, dài 3-32 ký tự',
-              })}
-            />
-
-            <TextField label="Mô tả" fullWidth multiline minRows={2} {...register('description')} />
-
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <Controller
-                name="type"
-                control={control}
-                render={({ field }) => (
-                  <TextField {...field} select label="Loại giảm giá" fullWidth>
-                    <MenuItem value="PERCENT">Giảm theo phần trăm</MenuItem>
-                    <MenuItem value="FIXED">Giảm số tiền cố định</MenuItem>
-                  </TextField>
-                )}
-              />
-
-              <TextField
-                label={isPercent ? 'Giá trị giảm (%)' : 'Giá trị giảm (đ)'}
-                type="number"
-                fullWidth
-                required
-                error={Boolean(errors.value)}
-                helperText={errors.value?.message}
-                {...register('value', {
-                  required: 'Vui lòng nhập giá trị giảm',
-                  validate: (v) => {
-                    const parsed = Number(v)
-                    if (!Number.isFinite(parsed) || parsed <= 0) return 'Giá trị giảm phải là số dương'
-                    if (isPercent && parsed > 100) return 'Giảm theo phần trăm không được vượt quá 100'
-                    return true
-                  },
-                })}
-              />
-            </Stack>
-
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              {/* Trần giảm chỉ có nghĩa với PERCENT — backend trả 400 nếu gửi kèm FIXED. */}
-              {isPercent && (
+          <Stack spacing={2}>
+            {/* 10 trường dồn một cột khó đọc — chia theo 3 cụm nghiệp vụ để mắt
+                có chỗ neo (field-grouping). */}
+            <SectionCard compact title="Mã & mô tả">
+              <Stack spacing={2.5}>
                 <TextField
-                  label="Trần giảm tối đa (đ)"
-                  type="number"
+                  label="Mã giảm giá"
                   fullWidth
-                  error={Boolean(errors.maxDiscount)}
-                  helperText={errors.maxDiscount?.message ?? 'Để trống nếu không giới hạn.'}
-                  {...register('maxDiscount', {
-                    validate: optionalRule((n) => n > 0, 'Trần giảm phải là số dương'),
+                  required
+                  placeholder="SUMMER2026"
+                  error={Boolean(errors.code)}
+                  helperText={errors.code?.message ?? 'Chữ, số, gạch ngang và gạch dưới — 3 đến 32 ký tự.'}
+                  slotProps={{ htmlInput: { style: { textTransform: 'uppercase' } } }}
+                  {...register('code', {
+                    required: 'Vui lòng nhập mã giảm giá',
+                    // Cùng biểu thức với CODE_RE ở coupon.validator.ts, kiểm tra trên bản
+                    // đã viết hoa vì backend chuẩn hoá trước khi so.
+                    validate: (v) =>
+                      CODE_RE.test(v.trim().toUpperCase()) ||
+                      'Mã chỉ gồm chữ, số, gạch ngang và gạch dưới, dài 3-32 ký tự',
                   })}
                 />
-              )}
 
-              <TextField
-                label="Giá trị đơn tối thiểu (đ)"
-                type="number"
-                fullWidth
-                error={Boolean(errors.minOrderValue)}
-                helperText={errors.minOrderValue?.message ?? 'Để trống nghĩa là không yêu cầu.'}
-                {...register('minOrderValue', {
-                  validate: optionalRule((n) => n >= 0, 'Giá trị đơn tối thiểu không được là số âm'),
-                })}
-              />
-            </Stack>
+                <TextField label="Mô tả" fullWidth multiline minRows={2} {...register('description')} />
+              </Stack>
+            </SectionCard>
 
-            <TextField
-              label="Giới hạn lượt dùng"
-              type="number"
-              fullWidth
-              error={Boolean(errors.usageLimit)}
-              helperText={errors.usageLimit?.message ?? 'Để trống nghĩa là không giới hạn.'}
-              slotProps={{ htmlInput: { step: 1, min: 1 } }}
-              {...register('usageLimit', {
-                validate: optionalRule(
-                  (n) => Number.isInteger(n) && n > 0,
-                  'Giới hạn lượt dùng phải là số nguyên dương',
-                ),
-              })}
-            />
+            <SectionCard compact title="Quy tắc giảm giá">
+              <Stack spacing={2.5}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  <Controller
+                    name="type"
+                    control={control}
+                    render={({ field }) => (
+                      <TextField {...field} select label="Loại giảm giá" fullWidth>
+                        <MenuItem value="PERCENT">Giảm theo phần trăm</MenuItem>
+                        <MenuItem value="FIXED">Giảm số tiền cố định</MenuItem>
+                      </TextField>
+                    )}
+                  />
 
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <TextField
-                label="Bắt đầu"
-                type="datetime-local"
-                fullWidth
-                required
-                slotProps={{ inputLabel: { shrink: true } }}
-                error={Boolean(errors.startsAt)}
-                helperText={errors.startsAt?.message}
-                {...register('startsAt', { required: 'Vui lòng chọn thời gian bắt đầu' })}
-              />
+                  <TextField
+                    label={isPercent ? 'Giá trị giảm (%)' : 'Giá trị giảm (đ)'}
+                    type="number"
+                    fullWidth
+                    required
+                    error={Boolean(errors.value)}
+                    helperText={errors.value?.message}
+                    {...register('value', {
+                      required: 'Vui lòng nhập giá trị giảm',
+                      validate: (v) => {
+                        const parsed = Number(v)
+                        if (!Number.isFinite(parsed) || parsed <= 0) return 'Giá trị giảm phải là số dương'
+                        if (isPercent && parsed > 100) return 'Giảm theo phần trăm không được vượt quá 100'
+                        return true
+                      },
+                    })}
+                  />
+                </Stack>
 
-              <TextField
-                label="Kết thúc"
-                type="datetime-local"
-                fullWidth
-                required
-                slotProps={{ inputLabel: { shrink: true } }}
-                error={Boolean(errors.endsAt)}
-                helperText={errors.endsAt?.message}
-                {...register('endsAt', {
-                  required: 'Vui lòng chọn thời gian kết thúc',
-                  // validate nhận sẵn toàn bộ giá trị form, nên không cần subscribe
-                  // startsAt — subscribe sẽ render lại cả dialog mỗi lần đổi ngày bắt đầu.
-                  validate: (v, all) =>
-                    new Date(v) > new Date(all.startsAt) || 'Thời gian kết thúc phải sau thời gian bắt đầu',
-                })}
-              />
-            </Stack>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  {/* Trần giảm chỉ có nghĩa với PERCENT — backend trả 400 nếu gửi kèm FIXED. */}
+                  {isPercent && (
+                    <TextField
+                      label="Trần giảm tối đa (đ)"
+                      type="number"
+                      fullWidth
+                      error={Boolean(errors.maxDiscount)}
+                      helperText={errors.maxDiscount?.message ?? 'Để trống nếu không giới hạn.'}
+                      {...register('maxDiscount', {
+                        validate: optionalRule((n) => n > 0, 'Trần giảm phải là số dương'),
+                      })}
+                    />
+                  )}
 
-            <Controller
-              name="isActive"
-              control={control}
-              render={({ field }) => (
-                <FormControlLabel
-                  control={
-                    <Checkbox checked={field.value} onChange={(e) => field.onChange(e.target.checked)} />
-                  }
-                  label={
-                    <Typography variant="body2" sx={{ color: BRAND.slate }}>
-                      Bật mã — khách áp dụng được trong khoảng thời gian trên
-                    </Typography>
-                  }
+                  <TextField
+                    label="Giá trị đơn tối thiểu (đ)"
+                    type="number"
+                    fullWidth
+                    error={Boolean(errors.minOrderValue)}
+                    helperText={errors.minOrderValue?.message ?? 'Để trống nghĩa là không yêu cầu.'}
+                    {...register('minOrderValue', {
+                      validate: optionalRule((n) => n >= 0, 'Giá trị đơn tối thiểu không được là số âm'),
+                    })}
+                  />
+                </Stack>
+
+                <TextField
+                  label="Giới hạn lượt dùng"
+                  type="number"
+                  fullWidth
+                  error={Boolean(errors.usageLimit)}
+                  helperText={errors.usageLimit?.message ?? 'Để trống nghĩa là không giới hạn.'}
+                  slotProps={{ htmlInput: { step: 1, min: 1 } }}
+                  {...register('usageLimit', {
+                    validate: optionalRule(
+                      (n) => Number.isInteger(n) && n > 0,
+                      'Giới hạn lượt dùng phải là số nguyên dương',
+                    ),
+                  })}
                 />
-              )}
-            />
+              </Stack>
+            </SectionCard>
+
+            <SectionCard compact title="Thời gian hoạt động">
+              <Stack spacing={2.5}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  <TextField
+                    label="Bắt đầu"
+                    type="datetime-local"
+                    fullWidth
+                    required
+                    slotProps={{ inputLabel: { shrink: true } }}
+                    error={Boolean(errors.startsAt)}
+                    helperText={errors.startsAt?.message}
+                    {...register('startsAt', { required: 'Vui lòng chọn thời gian bắt đầu' })}
+                  />
+
+                  <TextField
+                    label="Kết thúc"
+                    type="datetime-local"
+                    fullWidth
+                    required
+                    slotProps={{ inputLabel: { shrink: true } }}
+                    error={Boolean(errors.endsAt)}
+                    helperText={errors.endsAt?.message}
+                    {...register('endsAt', {
+                      required: 'Vui lòng chọn thời gian kết thúc',
+                      // validate nhận sẵn toàn bộ giá trị form, nên không cần subscribe
+                      // startsAt — subscribe sẽ render lại cả dialog mỗi lần đổi ngày bắt đầu.
+                      validate: (v, all) =>
+                        new Date(v) > new Date(all.startsAt) || 'Thời gian kết thúc phải sau thời gian bắt đầu',
+                    })}
+                  />
+                </Stack>
+
+                <Controller
+                  name="isActive"
+                  control={control}
+                  render={({ field }) => (
+                    <FormControlLabel
+                      control={
+                        <Checkbox checked={field.value} onChange={(e) => field.onChange(e.target.checked)} />
+                      }
+                      label={
+                        <Typography variant="body2" sx={{ color: BRAND.slate }}>
+                          Bật mã — khách áp dụng được trong khoảng thời gian trên
+                        </Typography>
+                      }
+                    />
+                  )}
+                />
+              </Stack>
+            </SectionCard>
           </Stack>
         </DialogContent>
 
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={onClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
+          <Button onClick={requestClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
             Huỷ
           </Button>
           <Button
             type="submit"
             variant="contained"
-            disabled={mutation.isPending}
+            loading={mutation.isPending}
             sx={{ bgcolor: BRAND.teal, textTransform: 'none', fontWeight: 600, '&:hover': { bgcolor: BRAND.tealHover } }}
           >
             {isEditing ? 'Lưu thay đổi' : 'Tạo mã'}
@@ -331,5 +357,8 @@ export default function CouponFormDialog({ open, onClose, coupon }: CouponFormDi
         </DialogActions>
       </Box>
     </Dialog>
+
+    <ConfirmDiscardDialog open={confirming} onDiscard={discardAndClose} onKeep={keepEditing} />
+    </>
   )
 }
