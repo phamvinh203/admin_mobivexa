@@ -15,6 +15,7 @@ import {
   PaymentsOutlined,
   ReviewsOutlined,
   LocalOfferOutlined,
+  SupportAgentOutlined,
   ArticleOutlined,
   FolderOutlined,
   SellOutlined,
@@ -72,6 +73,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Thanh Toán', path: '/payments', icon: PaymentsOutlined },
       { label: 'Đánh giá', path: '/reviews', icon: ReviewsOutlined },
       { label: 'Mã giảm giá', path: '/coupons', icon: LocalOfferOutlined },
+      { label: 'Chat hỗ trợ', path: '/support', icon: SupportAgentOutlined },
     ],
   },
 ]

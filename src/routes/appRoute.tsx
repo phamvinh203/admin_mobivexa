@@ -21,6 +21,7 @@ import CouponsPage from '../pages/Coupons/CouponsPage'
 import BlogPostsPage from '../pages/BlogPosts/BlogPostsPage'
 import BlogCategoriesPage from '../pages/BlogCategories/BlogCategoriesPage'
 import BlogTagsPage from '../pages/BlogTags/BlogTagsPage'
+import SupportPage from '../pages/Support/SupportPage'
 import Loading from '../components/common/Loading'
 import { isAuthenticated } from '../utils/auth'
 
@@ -102,6 +103,7 @@ const router = createBrowserRouter([
           { path: '/payments', element: <PaymentsPage /> },
           { path: '/reviews', element: <ReviewsPage /> },
           { path: '/coupons', element: <CouponsPage /> },
+          { path: '/support', element: <SupportPage /> },
           { path: '/blog/posts', element: <BlogPostsPage /> },
           { path: '/blog/posts/new', element: <BlogPostFormPage /> },
           { path: '/blog/posts/:id/edit', element: <BlogPostFormPage /> },
