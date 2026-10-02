@@ -35,7 +35,7 @@ export interface AmountStat {
 }
 
 export interface PaymentStats {
-  /** Tổng tiền đã thu (đơn ở trạng thái PAID). */
+  /** Tổng tiền đã thu — đơn PAID và chưa bị hủy, cùng định nghĩa với dashboard. */
   revenue: number
   pending: AmountStat
   refunded: AmountStat

@@ -44,7 +44,7 @@ type StatusFilter = SePayTxStatus | 'ALL'
 function StatsCards({ stats }: { stats: PaymentStats }) {
   return (
     <Stack direction="row" spacing={1.5} sx={{ mb: 2.5, flexWrap: 'wrap', rowGap: 1.5 }}>
-      <SummaryCard label="Đã thu" value={formatCurrency(stats.revenue)} color={BRAND.teal} hint="đơn đã thanh toán" />
+      <SummaryCard label="Đã thu" value={formatCurrency(stats.revenue)} color={BRAND.teal} hint="đã thanh toán, chưa bị hủy" />
       <SummaryCard
         label="Chờ thanh toán"
         value={formatCurrency(stats.pending.amount)}

@@ -48,6 +48,6 @@ export interface InventoryResponse {
   pagination: Pagination
 }
 
-/** Giá trị khởi tạo cho ô "ngưỡng sắp hết". Trang luôn gửi `lowThreshold` tường
- *  minh nên hằng số này không có nghĩa vụ bám theo mặc định của backend. */
-export const DEFAULT_LOW_THRESHOLD = 5
+/** Giá trị khởi tạo cho ô "ngưỡng sắp hết", khớp LOW_STOCK_THRESHOLD = 10 của
+ *  backend (product.service.ts) cho GET /admin/inventory. */
+export const DEFAULT_LOW_THRESHOLD = 10

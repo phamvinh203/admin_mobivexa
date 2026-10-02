@@ -2,7 +2,7 @@ import type { OrderStatus } from '../OrderServices/OrderTypes'
 
 export interface TodaySnapshot {
   orders: number
-  /** Chỉ tính đơn ở trạng thái đã thanh toán. */
+  /** Đơn đã thanh toán và chưa bị hủy — cùng luật với thống kê thanh toán. */
   revenue: number
   newUsers: number
 }

@@ -193,7 +193,7 @@ export default function HomePage() {
               label="Doanh thu hôm nay"
               value={formatCurrency(data.today.revenue)}
               color={BRAND.teal}
-              hint="chỉ tính đơn đã thanh toán"
+              hint="đã thanh toán, chưa bị hủy"
             />
             <SummaryCard label="Đơn hàng hôm nay" value={formatNumber(data.today.orders)} hint="mọi trạng thái" />
             <SummaryCard label="Người dùng mới" value={formatNumber(data.today.newUsers)} hint="đăng ký hôm nay" />
