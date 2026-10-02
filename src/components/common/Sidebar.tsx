@@ -14,6 +14,11 @@ import {
   ReceiptLongOutlined,
   PaymentsOutlined,
   ReviewsOutlined,
+  LocalOfferOutlined,
+  SupportAgentOutlined,
+  ArticleOutlined,
+  FolderOutlined,
+  SellOutlined,
 } from '@mui/icons-material'
 import { BRAND } from '../../config/brand'
 import { HEADER_HEIGHT } from '../../config/layout'
@@ -54,11 +59,21 @@ const NAV_GROUPS: NavGroup[] = [
     items: [{ label: 'Banner', path: '/banners', icon: ViewCarouselOutlined }],
   },
   {
+    label: 'Tin tức',
+    items: [
+      { label: 'Bài viết', path: '/blog/posts', icon: ArticleOutlined },
+      { label: 'Danh mục bài viết', path: '/blog/categories', icon: FolderOutlined },
+      { label: 'Tag bài viết', path: '/blog/tags', icon: SellOutlined },
+    ],
+  },
+  {
     label: 'Bán hàng',
     items: [
       { label: 'Đơn hàng', path: '/orders', icon: ReceiptLongOutlined },
       { label: 'Thanh Toán', path: '/payments', icon: PaymentsOutlined },
       { label: 'Đánh giá', path: '/reviews', icon: ReviewsOutlined },
+      { label: 'Mã giảm giá', path: '/coupons', icon: LocalOfferOutlined },
+      { label: 'Chat hỗ trợ', path: '/support', icon: SupportAgentOutlined },
     ],
   },
 ]

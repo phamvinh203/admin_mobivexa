@@ -3,7 +3,6 @@ import {
   Alert,
   Box,
   Chip,
-  CircularProgress,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -29,6 +28,7 @@ import { BRAND } from '../../config/brand'
 import { PAYMENT_METHOD_LABEL } from './orderStatus'
 import OrderStatusChip from './OrderStatusChip'
 import PaymentStatusChip from './PaymentStatusChip'
+import Loading from '../common/Loading'
 
 function SectionTitle({ children }: { children: string }) {
   return (
@@ -146,11 +146,7 @@ export default function OrderDetailDialog({ orderId, onClose }: OrderDetailDialo
       </DialogTitle>
 
       <DialogContent dividers>
-        {isLoading && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-            <CircularProgress size={28} sx={{ color: BRAND.teal }} />
-          </Box>
-        )}
+        {isLoading && <Loading fullScreen={false} minHeight={180} />}
 
         {isError && (
           <Typography variant="body2" sx={{ color: 'error.main' }}>

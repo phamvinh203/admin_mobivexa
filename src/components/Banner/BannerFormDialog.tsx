@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
 import {
   Box,
@@ -16,7 +16,9 @@ import {
   Stack,
   TextField,
   Typography,
+  useMediaQuery,
 } from '@mui/material'
+import type { Theme } from '@mui/material/styles'
 import { CloudUploadOutlined, ImageOutlined, Close } from '@mui/icons-material'
 import { createBanner, updateBanner } from '../../services/BannerServices/BannerServices'
 import {
@@ -25,10 +27,12 @@ import {
   type Banner,
   type BannerFormValues,
 } from '../../services/BannerServices/BannerTypes'
-import { getApiErrorMessage } from '../../utils/apiError'
 import { ALLOWED_IMAGE_ACCEPT } from '../../utils/imageUpload'
-import { useImagePreview } from '../../utils/useImagePreview'
+import { useImagePreview } from '../../hooks/useImagePreview'
+import { useConfirmDialogClose } from '../../hooks/useConfirmDialogClose'
+import ConfirmDiscardDialog from '../../components/common/ConfirmDiscardDialog'
 import { BRAND } from '../../config/brand'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
 
 interface BannerFormDialogProps {
   open: boolean
@@ -64,26 +68,32 @@ export default function BannerFormDialog({ open, onClose, banner }: BannerFormDi
   const queryClient = useQueryClient()
   const { file: image, previewUrl, handleChange: handleImageChange } = useImagePreview(open, banner?.imageUrl ?? null)
 
-  const { register, handleSubmit, reset, control, formState: { errors } } = useForm<BannerFormFields>({
+  // Dialog co giãn thành toàn màn hình trên điện thoại.
+  const fullScreen = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'))
+
+  const { register, handleSubmit, reset, control, formState: { errors, isDirty: fieldsDirty } } = useForm<BannerFormFields>({
     defaultValues: EMPTY_VALUES,
+    mode: 'onBlur',
   })
+  // Ảnh mới chọn sống ngoài react-hook-form nên phải cộng vào "đang dirty".
+  const { requestClose, discardAndClose, keepEditing, confirming } = useConfirmDialogClose(
+    onClose,
+    fieldsDirty || Boolean(image),
+  )
 
   useEffect(() => {
     if (!open) return
     reset(toFormFields(banner))
   }, [open, banner, reset])
 
-  const mutation = useMutation({
-    mutationFn: (values: BannerFormValues) => (banner ? updateBanner(banner.id, values) : createBanner(values)),
-    onSuccess: (res) => {
-      toast.success(res.message)
+  const mutation = useEntityMutation(
+    (values: BannerFormValues) => (banner ? updateBanner(banner.id, values) : createBanner(values)),
+    isEditing ? 'Cập nhật banner thất bại.' : 'Tạo banner thất bại.',
+    () => {
       queryClient.invalidateQueries({ queryKey: ['banners'] })
       onClose()
     },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, isEditing ? 'Cập nhật banner thất bại.' : 'Tạo banner thất bại.'))
-    },
-  })
+  )
 
   const onSubmit = (values: BannerFormFields) => {
     if (!isEditing && !image) {
@@ -97,21 +107,23 @@ export default function BannerFormDialog({ open, onClose, banner }: BannerFormDi
   }
 
   return (
+    <>
     <Dialog
       open={open}
       // Đang gửi thì khoá mọi đường đóng. Đóng giữa chừng không huỷ được request, mà
       // onSuccess sau đó vẫn gọi onClose() — lúc ấy nó đóng đúng cái dialog người
       // dùng vừa mở tiếp, cuốn theo nội dung đang nhập dở.
-      onClose={mutation.isPending ? undefined : onClose}
+      onClose={mutation.isPending ? undefined : requestClose}
       maxWidth="sm"
       fullWidth
+      fullScreen={fullScreen}
       // Dọn state của mutation khi dialog đóng hẳn, để lần mở sau không còn thấy
       // thông báo lỗi của lần trước.
       slotProps={{ transition: { onExited: () => mutation.reset() } }}
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {isEditing ? 'Sửa banner' : 'Thêm banner'}
-        <IconButton onClick={onClose} size="small" disabled={mutation.isPending}>
+        <IconButton onClick={requestClose} size="small" disabled={mutation.isPending}>
           <Close fontSize="small" />
         </IconButton>
       </DialogTitle>
@@ -125,13 +137,13 @@ export default function BannerFormDialog({ open, onClose, banner }: BannerFormDi
                   width: 96,
                   height: 54,
                   borderRadius: 2,
-                  border: '1px dashed rgba(16, 19, 22, 0.2)',
+                  border: `1px dashed ${BRAND.lineStrong}`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   overflow: 'hidden',
                   flexShrink: 0,
-                  bgcolor: 'rgba(16, 19, 22, 0.03)',
+                  bgcolor: BRAND.surfaceTint,
                 }}
               >
                 {previewUrl ? (
@@ -146,7 +158,7 @@ export default function BannerFormDialog({ open, onClose, banner }: BannerFormDi
                   variant="outlined"
                   size="small"
                   startIcon={<CloudUploadOutlined />}
-                  sx={{ textTransform: 'none', borderColor: 'rgba(16, 19, 22, 0.2)', color: BRAND.ink }}
+                  sx={{ textTransform: 'none', borderColor: BRAND.lineStrong, color: BRAND.ink }}
                 >
                   Chọn ảnh
                   <input
@@ -236,13 +248,13 @@ export default function BannerFormDialog({ open, onClose, banner }: BannerFormDi
         </DialogContent>
 
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={onClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
+          <Button onClick={requestClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
             Huỷ
           </Button>
           <Button
             type="submit"
             variant="contained"
-            disabled={mutation.isPending}
+            loading={mutation.isPending}
             sx={{ bgcolor: BRAND.teal, textTransform: 'none', fontWeight: 600, '&:hover': { bgcolor: BRAND.tealHover } }}
           >
             {isEditing ? 'Lưu thay đổi' : 'Tạo banner'}
@@ -250,5 +262,8 @@ export default function BannerFormDialog({ open, onClose, banner }: BannerFormDi
         </DialogActions>
       </Box>
     </Dialog>
+
+    <ConfirmDiscardDialog open={confirming} onDiscard={discardAndClose} onKeep={keepEditing} />
+    </>
   )
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
 import {
   addProductImages,
@@ -16,7 +16,8 @@ import {
   updateVariant,
 } from '../../services/ProductServices/ProductServices'
 import type {
-  MessageResponse,
+  CreateProductPayload,
+  ProductMutationResponse,
   ProductVariant,
   SpecInput,
   UpdateProductPayload,
@@ -26,16 +27,24 @@ import { getCategories } from '../../services/CategoryServices/CategoryServices'
 import { categoryOptionLabel, flattenTree } from '../../services/CategoryServices/categoryTree'
 import { getBrands } from '../../services/BrandServices/BrandServices'
 import { getTags } from '../../services/TagServices/TagServices'
-import { getApiErrorMessage } from '../../utils/apiError'
-import { formatDate } from '../../utils/date'
 import { slugify } from '../../utils/productCode'
 import Loading from '../../components/common/Loading'
-import ProductVariantsEditor, { type VariantRow } from '../../components/Product/ProductVariantsEditor'
+import ProductVariantsEditor, {
+  type VariantImageChoice,
+  type VariantRow,
+} from '../../components/Product/ProductVariantsEditor'
 import ProductSpecsEditor from '../../components/Product/ProductSpecsEditor'
+import Box from '@mui/material/Box'
 import ProductImagesManager from '../../components/Product/ProductImagesManager'
-import { CornerMarks, Field, Switch } from '../../components/Product/formPrimitives'
+import PublishCard from '../../components/Product/PublishCard'
+import { Field, SectionCard } from '../../components/Product/formPrimitives'
+import { FIELDS_SX, inputSx, selectSx } from '../../components/Product/formStyles'
 import RichTextEditor from './RichTextEditor'
 import './productForm.css'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
+import { useObjectUrls } from '../../hooks/useObjectUrls'
+import { useUnsavedGuard } from '../../hooks/useUnsavedGuard'
+import ConfirmDiscardDialog from '../../components/common/ConfirmDiscardDialog'
 
 interface BasicFormFields {
   name: string
@@ -55,23 +64,6 @@ const EMPTY_VALUES: BasicFormFields = {
   isFeatured: false,
 }
 
-/** Mọi endpoint của sản phẩm đều trả `message` và báo lỗi theo cùng một kiểu,
- *  nên chỉ phần việc sau khi thành công là khác nhau giữa các mutation. */
-function useProductMutation<TArgs, TData extends MessageResponse>(
-  mutationFn: (args: TArgs) => Promise<TData>,
-  errorMessage: string,
-  onDone?: (data: TData, args: TArgs) => void,
-) {
-  return useMutation({
-    mutationFn,
-    onSuccess: (data, args) => {
-      toast.success(data.message)
-      onDone?.(data, args)
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err, errorMessage)),
-  })
-}
-
 function toVariantRow(v: ProductVariant): VariantRow {
   return {
     id: v.id,
@@ -86,6 +78,141 @@ function toVariantRow(v: ProductVariant): VariantRow {
     isActive: v.isActive,
   }
 }
+
+/** Liệt kê tường minh các trường được gửi lên: `VariantRow` còn mang `id` và
+ *  `pendingImage` chỉ sống ở phía trình duyệt, và mọi trường phụ thêm sau này cũng
+ *  sẽ bị chặn lại ở đây thay vì âm thầm đi kèm request. */
+function toVariantInput(row: VariantRow): VariantInput {
+  return {
+    sku: row.sku,
+    color: row.color,
+    storage: row.storage,
+    ram: row.ram,
+    imageUrl: row.imageUrl,
+    originalPrice: row.originalPrice,
+    salePrice: row.salePrice,
+    stock: row.stock,
+    isActive: row.isActive,
+  }
+}
+
+/** Một phiên bản cần được gán ảnh sau khi sản phẩm đã lưu. */
+interface VariantImageChange {
+  variantId: string
+  imageUrl: string
+}
+
+/** Ảnh phiên bản không đi kèm request cập nhật sản phẩm — mỗi phiên bản có endpoint
+ *  riêng. Người dùng lại chọn ảnh ngay trong form nên gộp cả hai vào một lần bấm
+ *  "Lưu thay đổi", để chỉ có đúng một thông báo và không ai phải nhớ lưu hai chỗ.
+ *
+ *  Ảnh đi trước để response của `updateProduct` đã là sản phẩm sau cùng. */
+async function updateProductWithVariantImages(
+  productId: string,
+  values: UpdateProductPayload,
+  imageChanges: VariantImageChange[],
+): Promise<ProductMutationResponse> {
+  await Promise.all(
+    imageChanges.map((change) => updateVariant(productId, change.variantId, { imageUrl: change.imageUrl })),
+  )
+  return updateProduct(productId, values)
+}
+
+/** Ảnh của sản phẩm mới chỉ có URL sau khi backend tải lên xong, nên phiên bản
+ *  không thể mang sẵn `imageUrl` ngay trong request tạo. Tạo xong thì đọc lại sản
+ *  phẩm để lấy ảnh thật rồi gán bổ sung cho từng phiên bản.
+ *
+ *  Phiên bản ghép theo SKU (duy nhất trong một sản phẩm) chứ không theo vị trí
+ *  trong mảng; ảnh ghép theo thứ tự tải lên — cùng giả định mà mục Hình ảnh đang
+ *  dùng khi coi ảnh đầu tiên là ảnh bìa.
+ *
+ *  Gán hỏng thì không được kéo theo việc tạo sản phẩm: sản phẩm đã nằm trên server
+ *  rồi, chỉ cảnh báo để người dùng vào sửa và chọn lại ảnh. */
+async function createProductWithVariantImages({
+  payload,
+  rows,
+}: {
+  /** Không mang `variants`: phần đó dựng từ `rows` ngay dưới đây, truyền vào cả
+   *  hai thì hai mảng phải khớp nhau theo giao ước ngầm mà không gì bắt buộc. */
+  payload: Omit<CreateProductPayload, 'variants'>
+  rows: VariantRow[]
+}): Promise<ProductMutationResponse> {
+  const variants = rows.map(toVariantInput)
+  const res = await createProduct({ ...payload, variants })
+  if (!rows.some((row) => row.pendingImage)) return res
+
+  try {
+    const { product } = await getProductById(res.product.id)
+    const updates: Promise<unknown>[] = []
+    for (const row of rows) {
+      // Ảnh bị gỡ khỏi mục Hình ảnh sau khi chọn thì không còn trong payload nữa.
+      const uploadedAt = row.pendingImage ? (payload.images ?? []).indexOf(row.pendingImage) : -1
+      if (uploadedAt < 0) continue
+      const variant = product.variants.find((v) => v.sku === row.sku)
+      const image = product.images[uploadedAt]
+      if (variant && image) updates.push(updateVariant(product.id, variant.id, { imageUrl: image.url }))
+    }
+    await Promise.all(updates)
+  } catch {
+    toast.warn('Đã tạo sản phẩm nhưng chưa gán được ảnh cho phiên bản — vào sửa sản phẩm để chọn lại.')
+  }
+
+  return res
+}
+
+/** Mốc "đã lưu" để tính isDirty — dựng từ dữ liệu vừa nạp lúc mở trang và cập
+ *  nhật lại sau mỗi lần lưu thành công. Tự so theo giá trị thay vì dùng
+ *  `formState.isDirty` của react-hook-form vì phần lớn nội dung của trang (mô
+ *  tả, tag, phiên bản, thông số, ảnh) sống ngoài form đó. */
+interface SavedSnapshot {
+  name: string
+  slug: string
+  categoryId: string
+  brandId: string
+  isActive: boolean
+  isFeatured: boolean
+  description: string
+  tagIds: string[]
+  specs: SpecInput[]
+}
+
+function sameIdSet(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false
+  const sortedA = [...a].sort()
+  const sortedB = [...b].sort()
+  return sortedA.every((id, i) => id === sortedB[i])
+}
+
+function sameSpecs(a: SpecInput[], b: SpecInput[]): boolean {
+  return a.length === b.length && a.every((s, i) => s.label === b[i].label && s.value === b[i].value)
+}
+
+/** Tag: viên thuốc bấm được, chọn rồi thì đảo màu thành nền mực chữ trắng.
+ *  Trạng thái chọn phải đè cả `&:hover` — bản CSS cũ không cần vì `.is-active`
+ *  có độ ưu tiên cao hơn `:hover`, sang sx thì luật lồng nhau đảo lại. */
+const pillSx = (active: boolean) => ({
+  fontSize: '12px',
+  padding: '6px 13px',
+  borderRadius: '100px',
+  border: '1px solid var(--pf-line)',
+  background: 'transparent',
+  color: 'var(--pf-slate)',
+  cursor: 'pointer',
+  transition: 'all 0.15s ease',
+  '&:hover': { borderColor: 'var(--pf-ink)', color: 'var(--pf-ink)' },
+  ...(active
+    ? {
+        background: 'var(--pf-ink)',
+        borderColor: 'var(--pf-ink)',
+        color: '#fff',
+        '&:hover': { background: 'var(--pf-ink)', borderColor: 'var(--pf-ink)', color: '#fff' },
+      }
+    : {}),
+})
+
+/** Hai cột của bố cục đều là một chồng thẻ xếp dọc, cách nhau đúng bằng khoảng
+ *  cách giữa hai cột. */
+const COLUMN_SX = { display: 'flex', flexDirection: 'column', gap: '24px', minWidth: 0 }
 
 export default function ProductFormPage() {
   const { id } = useParams<{ id: string }>()
@@ -113,7 +240,40 @@ export default function ProductFormPage() {
   const [variants, setVariants] = useState<VariantRow[]>([])
   const [specs, setSpecs] = useState<SpecInput[]>([])
   const [pendingImages, setPendingImages] = useState<File[]>([])
-  const [showDateDetail, setShowDateDetail] = useState(false)
+  const pendingPreviews = useObjectUrls(pendingImages)
+  // Ảnh phiên bản đã chọn nhưng chưa bấm Lưu, tra theo id phiên bản. Để riêng chứ
+  // không ghi thẳng vào `variants`: sửa giá hay tồn kho là lưu ngay và nạp lại
+  // `variants` từ server, ghi chung thì lựa chọn chưa lưu bị nuốt mất lúc đó.
+  const [imageDrafts, setImageDrafts] = useState<Record<string, string>>({})
+
+  // Ảnh để phiên bản chọn. Khi sửa, ảnh đã nằm trên server nên dùng URL thật; khi
+  // tạo mới thì mới là file chờ tải lên, giữ lại chính File để gán URL sau.
+  const variantGallery = useMemo<VariantImageChoice[]>(() => {
+    if (isEditing) {
+      return (product?.images ?? []).map((img) => ({
+        key: img.id,
+        previewUrl: img.url,
+        url: img.url,
+        isCover: img.isCover,
+      }))
+    }
+    return pendingImages.map((file, i) => ({
+      key: `${file.name}-${i}`,
+      previewUrl: pendingPreviews[i],
+      file,
+      isCover: i === 0,
+    }))
+  }, [isEditing, product, pendingImages, pendingPreviews])
+
+  // Phủ ảnh đang chọn dở lên dữ liệu từ server để trình soạn hiện đúng thứ người
+  // dùng vừa bấm, kể cả sau một lần nạp lại giữa chừng.
+  const editedVariants = useMemo(
+    () =>
+      variants.map((row) =>
+        row.id && imageDrafts[row.id] !== undefined ? { ...row, imageUrl: imageDrafts[row.id] } : row,
+      ),
+    [variants, imageDrafts],
+  )
 
   const {
     register,
@@ -122,13 +282,20 @@ export default function ProductFormPage() {
     watch,
     setValue,
     formState: { errors },
-  } = useForm<BasicFormFields>({ defaultValues: EMPTY_VALUES })
+  } = useForm<BasicFormFields>({ defaultValues: EMPTY_VALUES, mode: 'onBlur' })
 
   // Slug tự tạo theo tên cho tới khi người dùng tự tay sửa slug — sau đó tôn
   // trọng giá trị họ đã nhập, không ghi đè nữa. Khi sửa sản phẩm có sẵn, coi
   // slug hiện tại là "đã chỉnh tay" luôn để không đổi permalink khi sửa tên.
   const slugTouchedRef = useRef(false)
-  const watchedName = watch('name')
+  // Đặt true đúng lúc lưu thành công trước khi navigate về danh sách — xem
+  // useUnsavedGuard. watch() nguyên object: isDirty phải tính lại theo từng
+  // keystroke. Đặt trước lệnh return Loading để thứ tự hook không phụ thuộc
+  // nhánh render (bản cũ gọi watch('isActive') SAU return).
+  const skipGuardRef = useRef(false)
+  const savedSnapshotRef = useRef<SavedSnapshot | null>(null)
+  const formValues = watch()
+  const watchedName = formValues.name
 
   useEffect(() => {
     if (slugTouchedRef.current) return
@@ -150,7 +317,56 @@ export default function ProductFormPage() {
     setTagIds(product.productTags.map((pt) => pt.tagId))
     setVariants(product.variants.map(toVariantRow))
     setSpecs(product.specs.map((s) => ({ label: s.label, value: s.value })))
+    savedSnapshotRef.current = {
+      name: product.name,
+      slug: product.slug,
+      categoryId: product.categoryId,
+      brandId: product.brandId,
+      isActive: product.isActive,
+      isFeatured: product.isFeatured,
+      description: product.description ?? '',
+      tagIds: product.productTags.map((pt) => pt.tagId),
+      specs: product.specs.map((s) => ({ label: s.label, value: s.value })),
+    }
   }, [product, reset])
+
+  // "Còn thay đổi chưa lưu" — nguồn của useUnsavedGuard. Ở chế độ tạo mới thì
+  // mọi nội dung đều sống ở local; ở chế độ sửa thì phiên bản/ảnh sản phẩm đã
+  // lưu ngay qua API riêng nên không tính, riêng ảnh PHIÊN BẢN chọn dở
+  // (imageDrafts) và thông số chưa bấm "Lưu thông số" vẫn tính là chưa lưu.
+  const isDirty = useMemo(() => {
+    if (!isEditing) {
+      return (
+        formValues.name !== '' ||
+        formValues.slug !== '' ||
+        formValues.categoryId !== '' ||
+        formValues.brandId !== '' ||
+        !formValues.isActive ||
+        formValues.isFeatured ||
+        description !== '' ||
+        tagIds.length > 0 ||
+        variants.length > 0 ||
+        specs.length > 0 ||
+        pendingImages.length > 0
+      )
+    }
+    const saved = savedSnapshotRef.current
+    if (!saved) return false
+    return (
+      formValues.name !== saved.name ||
+      formValues.slug !== saved.slug ||
+      formValues.categoryId !== saved.categoryId ||
+      formValues.brandId !== saved.brandId ||
+      formValues.isActive !== saved.isActive ||
+      formValues.isFeatured !== saved.isFeatured ||
+      description !== saved.description ||
+      !sameIdSet(tagIds, saved.tagIds) ||
+      !sameSpecs(specs, saved.specs) ||
+      Object.keys(imageDrafts).length > 0
+    )
+  }, [isEditing, formValues, description, tagIds, variants, specs, pendingImages, imageDrafts])
+
+  const blocker = useUnsavedGuard(isDirty, { skipNextBlockRef: skipGuardRef })
 
   const invalidateProduct = () => {
     queryClient.invalidateQueries({ queryKey: ['product', id] })
@@ -161,18 +377,49 @@ export default function ProductFormPage() {
     queryClient.invalidateQueries({ queryKey: ['brands'] })
   }
 
-  const createMutation = useProductMutation(createProduct, 'Tạo sản phẩm thất bại.', () => {
-    queryClient.invalidateQueries({ queryKey: ['products'] })
-    navigate('/products')
-  })
-
-  const updateBaseMutation = useProductMutation(
-    (values: UpdateProductPayload) => updateProduct(id as string, values),
-    'Cập nhật sản phẩm thất bại.',
-    invalidateProduct,
+  const createMutation = useEntityMutation(
+    createProductWithVariantImages,
+    'Tạo sản phẩm thất bại.',
+    () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] })
+      // Đã lưu xong, cờ này cho lần điều hướng kế tiếp đi qua tự do — nếu không
+      // guard sẽ chặn chính đường về danh sách ngay sau khi lưu.
+      skipGuardRef.current = true
+      navigate('/products')
+    },
   )
 
-  const addVariantMutation = useProductMutation(
+  const updateBaseMutation = useEntityMutation(
+    ({ values, imageChanges }: { values: UpdateProductPayload; imageChanges: VariantImageChange[] }) =>
+      updateProductWithVariantImages(id as string, values, imageChanges),
+    'Cập nhật sản phẩm thất bại.',
+    (_res, { values, imageChanges }) => {
+      // Ghi thẳng vào `variants` rồi mới xoá bản nháp: bỏ nháp trước thì ảnh nhảy
+      // về giá trị cũ cho tới khi refetch xong.
+      const savedUrls = new Map(imageChanges.map((change) => [change.variantId, change.imageUrl]))
+      setVariants((prev) =>
+        prev.map((row) => (row.id && savedUrls.has(row.id) ? { ...row, imageUrl: savedUrls.get(row.id) } : row)),
+      )
+      setImageDrafts({})
+      // Mốc "đã lưu" = chính payload vừa gửi thành công. Thông số không nằm
+      // trong lần lưu này nên giữ nguyên mốc cũ. Các field của payload khai
+      // optional trong type nhưng onSubmitBasic luôn gửi đủ.
+      savedSnapshotRef.current = {
+        name: values.name ?? '',
+        slug: values.slug ?? '',
+        categoryId: values.categoryId ?? '',
+        brandId: values.brandId ?? '',
+        isActive: values.isActive ?? true,
+        isFeatured: values.isFeatured ?? false,
+        description: values.description ?? '',
+        tagIds: values.tagIds ?? [],
+        specs: savedSnapshotRef.current?.specs ?? [],
+      }
+      invalidateProduct()
+    },
+  )
+
+  const addVariantMutation = useEntityMutation(
     (v: VariantInput) => addVariant(id as string, v),
     'Thêm phiên bản thất bại.',
     (res) => {
@@ -181,7 +428,7 @@ export default function ProductFormPage() {
     },
   )
 
-  const updateVariantMutation = useProductMutation(
+  const updateVariantMutation = useEntityMutation(
     ({ variantId, values }: { variantId: string; values: VariantInput }) => updateVariant(id as string, variantId, values),
     'Cập nhật phiên bản thất bại.',
     (res) => {
@@ -190,7 +437,7 @@ export default function ProductFormPage() {
     },
   )
 
-  const deleteVariantMutation = useProductMutation(
+  const deleteVariantMutation = useEntityMutation(
     (variantId: string) => deleteVariant(id as string, variantId),
     'Xoá phiên bản thất bại.',
     (_res, variantId) => {
@@ -199,45 +446,51 @@ export default function ProductFormPage() {
     },
   )
 
-  const replaceSpecsMutation = useProductMutation(
+  const replaceSpecsMutation = useEntityMutation(
     (payload: SpecInput[]) => replaceProductSpecs(id as string, payload),
     'Cập nhật thông số thất bại.',
     (res) => {
-      setSpecs(res.specs.map((s) => ({ label: s.label, value: s.value })))
+      const savedSpecs = res.specs.map((s) => ({ label: s.label, value: s.value }))
+      setSpecs(savedSpecs)
+      if (savedSnapshotRef.current) savedSnapshotRef.current = { ...savedSnapshotRef.current, specs: savedSpecs }
       invalidateProduct()
     },
   )
 
-  const addImagesMutation = useProductMutation(
+  const addImagesMutation = useEntityMutation(
     (files: File[]) => addProductImages(id as string, files),
     'Thêm ảnh thất bại.',
     invalidateProduct,
   )
 
-  const deleteImageMutation = useProductMutation(
+  const deleteImageMutation = useEntityMutation(
     (imageId: string) => deleteProductImage(id as string, imageId),
     'Xoá ảnh thất bại.',
     invalidateProduct,
   )
 
-  const setCoverMutation = useProductMutation(
+  const setCoverMutation = useEntityMutation(
     (imageId: string) => setProductImageCover(id as string, imageId),
     'Đặt ảnh bìa thất bại.',
     invalidateProduct,
   )
 
-  const handleVariantAdd = (variant: VariantInput) => {
-    if (isEditing) return addVariantMutation.mutateAsync(variant)
+  const handleVariantAdd = (variant: VariantRow) => {
+    if (isEditing) return addVariantMutation.mutateAsync(toVariantInput(variant))
     setVariants((prev) => [...prev, variant])
   }
 
-  const handleVariantEdit = (index: number, variant: VariantInput) => {
+  const handleVariantEdit = (index: number, variant: VariantRow) => {
     const variantId = variants[index]?.id
     if (!isEditing) {
       setVariants((prev) => prev.map((row, i) => (i === index ? variant : row)))
       return
     }
-    if (variantId) updateVariantMutation.mutate({ variantId, values: variant })
+    if (variantId) updateVariantMutation.mutate({ variantId, values: toVariantInput(variant) })
+  }
+
+  const handleVariantImageDraft = (variantId: string, imageUrl: string) => {
+    setImageDrafts((prev) => ({ ...prev, [variantId]: imageUrl }))
   }
 
   const handleVariantRemove = (index: number) => {
@@ -263,7 +516,12 @@ export default function ProductFormPage() {
     }
 
     if (isEditing) {
-      updateBaseMutation.mutate(base)
+      const imageChanges = variants.flatMap((row) => {
+        const draft = row.id ? imageDrafts[row.id] : undefined
+        if (!row.id || draft === undefined || draft === (row.imageUrl ?? '')) return []
+        return [{ variantId: row.id, imageUrl: draft }]
+      })
+      updateBaseMutation.mutate({ values: base, imageChanges })
       return
     }
 
@@ -272,45 +530,90 @@ export default function ProductFormPage() {
       return
     }
 
-    createMutation.mutate({ ...base, variants, specs, images: pendingImages })
+    createMutation.mutate({
+      payload: { ...base, specs, images: pendingImages },
+      rows: variants,
+    })
   }
 
   if (isEditing && isLoadingProduct) {
     return <Loading fullScreen={false} />
   }
 
-  const watchedIsActive = watch('isActive')
+  const watchedIsActive = formValues.isActive
   const isSaving = createMutation.isPending || updateBaseMutation.isPending
 
   return (
     <div className="pf-root">
-      <div className="pf-page">
-        <div className="pf-page-head">
-          <button type="button" className="pf-back" onClick={() => navigate('/products')}>
+      <Box sx={{ maxWidth: '1180px', margin: '0 auto', padding: '40px 24px 80px' }}>
+        <Box sx={{ marginBottom: '28px' }}>
+          <Box
+            component="button"
+            type="button"
+            onClick={() => navigate('/products')}
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '12px',
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: 'var(--pf-slate)',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              padding: 0,
+              marginBottom: '18px',
+              transition: 'color 0.15s ease, gap 0.15s ease',
+              '&:hover': { color: 'var(--pf-ink)', gap: '10px' },
+            }}
+          >
             ← Sản phẩm
-          </button>
-          <p className="pf-eyebrow">{isEditing ? `Sản phẩm / #${product?.slug ?? ''}` : 'Sản phẩm / mới'}</p>
-          <h1 className="pf-title">{isEditing ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}</h1>
-        </div>
+          </Box>
+          <Box
+            component="p"
+            sx={{
+              fontSize: '11px',
+              letterSpacing: '0.16em',
+              textTransform: 'uppercase',
+              color: 'var(--pf-teal-dark)',
+              margin: '0 0 6px',
+            }}
+          >
+            {isEditing ? `Sản phẩm / #${product?.slug ?? ''}` : 'Sản phẩm / mới'}
+          </Box>
+          <Box
+            component="h1"
+            sx={{ fontWeight: 500, fontSize: '32px', lineHeight: 1.08, margin: 0, color: 'var(--pf-ink)' }}
+          >
+            {isEditing ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}
+          </Box>
+        </Box>
 
         <form onSubmit={handleSubmit(onSubmitBasic)}>
-          <div className="pf-layout">
-            <div className="pf-main">
-              <section className="pf-section pf-animate" style={{ animationDelay: '0ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Thông tin cơ bản</h2>
-                  <span className="pf-section-rule" />
-                </div>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: '1fr',
+              gap: '24px',
+              alignItems: 'start',
+              // Điểm ngắt 960px là của riêng trang này, không trùng breakpoint nào
+              // của MUI (md = 900px) — giữ nguyên số cũ để bố cục không đổi.
+              '@media (min-width: 960px)': { gridTemplateColumns: 'minmax(0, 1fr) 340px' },
+            }}
+          >
+            <Box sx={COLUMN_SX}>
+              <SectionCard title="Thông tin cơ bản" delay={0}>
 
-                <div className="pf-fields">
+                <Box sx={FIELDS_SX}>
                   <Field label="Tên sản phẩm" required error={errors.name?.message}>
-                    <input className="pf-input" {...register('name', { required: 'Vui lòng nhập tên sản phẩm' })} />
+                    <Box component="input" sx={inputSx()} {...register('name', { required: 'Vui lòng nhập tên sản phẩm' })} />
                   </Field>
 
                   <Field label="Slug" hint="Tự tạo theo tên — có thể sửa tay">
-                    <input
-                      className="pf-input"
+                    <Box
+                      component="input"
+                      sx={inputSx()}
                       {...register('slug', {
                         onChange: () => {
                           slugTouchedRef.current = true
@@ -322,15 +625,10 @@ export default function ProductFormPage() {
                   <Field label="Mô tả">
                     <RichTextEditor value={description} onChange={setDescription} />
                   </Field>
-                </div>
-              </section>
+                </Box>
+              </SectionCard>
 
-              <section className="pf-section pf-animate" style={{ animationDelay: '70ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Hình ảnh</h2>
-                  <span className="pf-section-rule" />
-                </div>
+              <SectionCard title="Hình ảnh" delay={70}>
                 {isEditing && product ? (
                   <ProductImagesManager
                     mode="edit"
@@ -340,91 +638,49 @@ export default function ProductFormPage() {
                     onSetCover={(imageId) => setCoverMutation.mutate(imageId)}
                   />
                 ) : (
-                  <ProductImagesManager mode="create" files={pendingImages} onFilesChange={setPendingImages} />
+                  <ProductImagesManager
+                    mode="create"
+                    files={pendingImages}
+                    previewUrls={pendingPreviews}
+                    onFilesChange={setPendingImages}
+                  />
                 )}
-              </section>
+              </SectionCard>
 
-              <section className="pf-section pf-animate" style={{ animationDelay: '140ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Phiên bản &amp; tồn kho</h2>
-                  <span className="pf-section-rule" />
-                </div>
+              <SectionCard title="Phiên bản & tồn kho" delay={140}>
                 <ProductVariantsEditor
                   mode={isEditing ? 'edit' : 'create'}
-                  variants={variants}
+                  variants={editedVariants}
                   productName={watchedName}
+                  gallery={variantGallery}
                   onAdd={handleVariantAdd}
                   onEdit={handleVariantEdit}
+                  onImageDraft={handleVariantImageDraft}
                   onRemove={handleVariantRemove}
                 />
-              </section>
-            </div>
+              </SectionCard>
+            </Box>
 
-            <div className="pf-side">
-              <section className="pf-section pf-animate" style={{ animationDelay: '40ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Xuất bản</h2>
-                  <span className="pf-section-rule" />
-                </div>
+            <Box sx={COLUMN_SX}>
+              <SectionCard title="Xuất bản" delay={40}>
 
-                <div className="pf-publish-row">
-                  <div>
-                    <span className="pf-publish-label">Trạng thái</span>
-                    <span className="pf-publish-sub">{watchedIsActive ? 'Đang bán' : 'Ngừng bán'}</span>
-                  </div>
-                  <Switch field={register('isActive')} />
-                </div>
+                <PublishCard
+                  activeField={register('isActive')}
+                  featuredField={register('isFeatured')}
+                  isActive={watchedIsActive}
+                  product={product}
+                  isEditing={isEditing}
+                  isSaving={isSaving}
+                />
+              </SectionCard>
 
-                <div className="pf-publish-row">
-                  <div>
-                    <span className="pf-publish-label">Nổi bật</span>
-                    <span className="pf-publish-sub">Hiển thị ở trang chủ</span>
-                  </div>
-                  <Switch field={register('isFeatured')} />
-                </div>
+              <SectionCard title="Phân loại" delay={90}>
 
-                <div className="pf-date-row">
-                  <div>
-                    <span className="pf-publish-label">Ngày tạo sản phẩm</span>
-                    <span className="pf-date-value">
-                      {isEditing && product ? formatDate(product.createdAt) : 'Sẽ được lưu ngay bây giờ'}
-                    </span>
-                  </div>
-                  {isEditing && product && (
-                    <button
-                      type="button"
-                      className="pf-icon-btn"
-                      onClick={() => setShowDateDetail((v) => !v)}
-                      title="Xem chi tiết"
-                    >
-                      {showDateDetail ? '▲' : '▼'}
-                    </button>
-                  )}
-                </div>
-                {showDateDetail && product && (
-                  <p className="pf-date-detail">Cập nhật lần cuối: {formatDate(product.updatedAt)}</p>
-                )}
-
-                <div className="pf-publish-submit">
-                  <button type="submit" className="pf-btn" disabled={isSaving}>
-                    {isEditing ? 'Lưu thay đổi' : 'Tạo sản phẩm'}
-                  </button>
-                </div>
-              </section>
-
-              <section className="pf-section pf-animate" style={{ animationDelay: '90ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Phân loại</h2>
-                  <span className="pf-section-rule" />
-                </div>
-
-                <div className="pf-fields">
+                <Box sx={FIELDS_SX}>
                   <Field label="Danh mục" required error={errors.categoryId?.message}>
-                    <select
-                      className={`pf-select ${errors.categoryId ? 'has-error' : ''}`}
+                    <Box
+                      component="select"
+                      sx={selectSx(Boolean(errors.categoryId))}
                       {...register('categoryId', { required: 'Vui lòng chọn danh mục' })}
                     >
                       <option value="" disabled>
@@ -435,12 +691,13 @@ export default function ProductFormPage() {
                           {categoryOptionLabel(c)}
                         </option>
                       ))}
-                    </select>
+                    </Box>
                   </Field>
 
                   <Field label="Thương hiệu" required error={errors.brandId?.message}>
-                    <select
-                      className={`pf-select ${errors.brandId ? 'has-error' : ''}`}
+                    <Box
+                      component="select"
+                      sx={selectSx(Boolean(errors.brandId))}
                       {...register('brandId', { required: 'Vui lòng chọn thương hiệu' })}
                     >
                       <option value="" disabled>
@@ -451,44 +708,48 @@ export default function ProductFormPage() {
                           {b.name}
                         </option>
                       ))}
-                    </select>
+                    </Box>
                   </Field>
 
                   <Field label="Tags">
-                    <div className="pf-pill-group">
-                      {tags.length === 0 && <span className="pf-pill-empty">Chưa có tag nào</span>}
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                      {tags.length === 0 && (
+                        <Box component="span" sx={{ fontSize: '12.5px', color: 'var(--pf-slate)' }}>
+                          Chưa có tag nào
+                        </Box>
+                      )}
                       {tags.map((tag) => {
                         const active = tagIds.includes(tag.id)
                         return (
-                          <button
+                          <Box
                             key={tag.id}
+                            component="button"
                             type="button"
-                            className={`pf-pill ${active ? 'is-active' : ''}`}
+                            sx={pillSx(active)}
                             onClick={() =>
                               setTagIds((prev) => (active ? prev.filter((tid) => tid !== tag.id) : [...prev, tag.id]))
                             }
                           >
                             {tag.name}
-                          </button>
+                          </Box>
                         )
                       })}
-                    </div>
+                    </Box>
                   </Field>
-                </div>
-              </section>
+                </Box>
+              </SectionCard>
 
-              <section className="pf-section pf-animate" style={{ animationDelay: '140ms' }}>
-                <CornerMarks />
-                <div className="pf-section-head">
-                  <h2 className="pf-section-title">Thông số kỹ thuật</h2>
-                  <span className="pf-section-rule" />
-                </div>
+              <SectionCard title="Thông số kỹ thuật" delay={140}>
                 <ProductSpecsEditor specs={specs} onChange={setSpecs} />
                 {isEditing && (
                   <div style={{ marginTop: 16 }}>
                     <button
                       type="button"
-                      className="pf-btn pf-btn-ghost pf-btn-sm"
+                      className={
+                        replaceSpecsMutation.isPending
+                          ? 'pf-btn pf-btn-ghost pf-btn-sm is-loading'
+                          : 'pf-btn pf-btn-ghost pf-btn-sm'
+                      }
                       disabled={replaceSpecsMutation.isPending}
                       onClick={() => replaceSpecsMutation.mutate(specs)}
                     >
@@ -496,11 +757,21 @@ export default function ProductFormPage() {
                     </button>
                   </div>
                 )}
-              </section>
-            </div>
-          </div>
+              </SectionCard>
+            </Box>
+          </Box>
         </form>
-      </div>
+      </Box>
+
+      <ConfirmDiscardDialog
+        open={blocker.state === 'blocked'}
+        onDiscard={() => {
+          if (blocker.state === 'blocked') blocker.proceed()
+        }}
+        onKeep={() => {
+          if (blocker.state === 'blocked') blocker.reset()
+        }}
+      />
     </div>
   )
 }

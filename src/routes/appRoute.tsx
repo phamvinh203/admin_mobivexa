@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactElement } from 'react'
-import { BrowserRouter, Routes, Route, Outlet, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
 import { Box } from '@mui/material'
 import Header from '../components/common/Header'
 import Footer from '../components/common/Footer'
@@ -17,12 +17,18 @@ import BannersPage from '../pages/Banners/BannersPage'
 import OrdersPage from '../pages/Orders/OrdersPage'
 import PaymentsPage from '../pages/Payments/PaymentsPage'
 import ReviewsPage from '../pages/Reviews/ReviewsPage'
+import CouponsPage from '../pages/Coupons/CouponsPage'
+import BlogPostsPage from '../pages/BlogPosts/BlogPostsPage'
+import BlogCategoriesPage from '../pages/BlogCategories/BlogCategoriesPage'
+import BlogTagsPage from '../pages/BlogTags/BlogTagsPage'
+import SupportPage from '../pages/Support/SupportPage'
 import Loading from '../components/common/Loading'
 import { isAuthenticated } from '../utils/auth'
 
-// Trang này kéo theo cả TipTap/ProseMirror (~110KB gzip) mà phần lớn phiên làm việc
+// Hai trang này kéo theo cả TipTap/ProseMirror (~110KB gzip) mà phần lớn phiên làm việc
 // không mở tới — tải riêng thay vì nhét vào bundle khởi động của mọi route.
 const ProductFormPage = lazy(() => import('../pages/Products/ProductFormPage'))
+const BlogPostFormPage = lazy(() => import('../pages/BlogPosts/BlogPostFormPage'))
 
 function RequireAuth() {
   if (!isAuthenticated()) {
@@ -65,37 +71,51 @@ function MainLayout() {
   )
 }
 
+// Data router thay vì BrowserRouter + Routes: useUnsavedGuard (chặn rời trang
+// khi form thêm/sửa còn thay đổi chưa lưu) dựa trên useBlocker, mà useBlocker
+// chỉ hoạt động với data router.
+const router = createBrowserRouter([
+  {
+    path: '/login',
+    element: (
+      <RedirectIfAuthed>
+        <LoginPage />
+      </RedirectIfAuthed>
+    ),
+  },
+  {
+    element: <RequireAuth />,
+    children: [
+      {
+        element: <MainLayout />,
+        children: [
+          { path: '/', element: <HomePage /> },
+          { path: '/users', element: <UsersPage /> },
+          { path: '/categories', element: <CategoriesPage /> },
+          { path: '/brands', element: <BrandsPage /> },
+          { path: '/tags', element: <TagsPage /> },
+          { path: '/inventory', element: <InventoryPage /> },
+          { path: '/products', element: <ProductsPage /> },
+          { path: '/products/new', element: <ProductFormPage /> },
+          { path: '/products/:id/edit', element: <ProductFormPage /> },
+          { path: '/banners', element: <BannersPage /> },
+          { path: '/orders', element: <OrdersPage /> },
+          { path: '/payments', element: <PaymentsPage /> },
+          { path: '/reviews', element: <ReviewsPage /> },
+          { path: '/coupons', element: <CouponsPage /> },
+          { path: '/support', element: <SupportPage /> },
+          { path: '/blog/posts', element: <BlogPostsPage /> },
+          { path: '/blog/posts/new', element: <BlogPostFormPage /> },
+          { path: '/blog/posts/:id/edit', element: <BlogPostFormPage /> },
+          { path: '/blog/categories', element: <BlogCategoriesPage /> },
+          { path: '/blog/tags', element: <BlogTagsPage /> },
+          { path: '*', element: <ErrorPage /> },
+        ],
+      },
+    ],
+  },
+])
+
 export default function AppRoutes() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/login"
-          element={
-            <RedirectIfAuthed>
-              <LoginPage />
-            </RedirectIfAuthed>
-          }
-        />
-        <Route element={<RequireAuth />}>
-          <Route element={<MainLayout />}>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/users" element={<UsersPage />} />
-            <Route path="/categories" element={<CategoriesPage />} />
-            <Route path="/brands" element={<BrandsPage />} />
-            <Route path="/tags" element={<TagsPage />} />
-            <Route path="/inventory" element={<InventoryPage />} />
-            <Route path="/products" element={<ProductsPage />} />
-            <Route path="/products/new" element={<ProductFormPage />} />
-            <Route path="/products/:id/edit" element={<ProductFormPage />} />
-            <Route path="/banners" element={<BannersPage />} />
-            <Route path="/orders" element={<OrdersPage />} />
-            <Route path="/payments" element={<PaymentsPage />} />
-            <Route path="/reviews" element={<ReviewsPage />} />
-            <Route path="*" element={<ErrorPage />} />
-          </Route>
-        </Route>
-      </Routes>
-    </BrowserRouter>
-  )
+  return <RouterProvider router={router} />
 }

@@ -4,10 +4,8 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Container,
   InputAdornment,
-  LinearProgress,
   MenuItem,
   Paper,
   Stack,
@@ -39,8 +37,9 @@ import {
 import OrderRow from '../../components/Order/OrderRow'
 import OrderDetailDialog from '../../components/Order/OrderDetailDialog'
 import { BRAND } from '../../config/brand'
-import { useDebouncedValue } from '../../utils/useDebouncedValue'
-import { useTablePagination } from '../../utils/useTablePagination'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
+import { useTablePagination } from '../../hooks/useTablePagination'
+import Loading from '../../components/common/Loading'
 
 type StatusFilter = OrderStatus | 'ALL'
 type PaymentStatusFilter = PaymentStatus | 'ALL'
@@ -62,7 +61,7 @@ export default function OrdersPage() {
   // thành hai ô cache khác nhau.
   const searchTerm = useDebouncedValue(search, 400).trim()
 
-  const { data, isLoading, isFetching, isError, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: [
       'orders',
       page,
@@ -245,12 +244,9 @@ export default function OrdersPage() {
         </Alert>
       ) : (
         <Paper sx={{ borderRadius: 3, border: '1px solid rgba(16, 19, 22, 0.08)', boxShadow: 'none' }}>
-          {isFetching && <LinearProgress sx={{ '& .MuiLinearProgress-bar': { bgcolor: BRAND.teal } }} />}
 
           {isLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-              <CircularProgress size={32} sx={{ color: BRAND.teal }} />
-            </Box>
+            <Loading fullScreen={false} />
           ) : (
             <>
               <TableContainer>

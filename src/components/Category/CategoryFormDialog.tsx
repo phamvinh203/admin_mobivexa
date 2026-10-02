@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-toastify'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Box,
   Button,
@@ -16,14 +15,18 @@ import {
   Stack,
   TextField,
   Typography,
+  useMediaQuery,
 } from '@mui/material'
+import type { Theme } from '@mui/material/styles'
 import { CloudUploadOutlined, ImageOutlined, Close } from '@mui/icons-material'
 import { createCategory, updateCategory } from '../../services/CategoryServices/CategoryServices'
 import type { Category, CategoryFormValues } from '../../services/CategoryServices/CategoryTypes'
-import { getApiErrorMessage } from '../../utils/apiError'
 import { ALLOWED_IMAGE_ACCEPT } from '../../utils/imageUpload'
-import { useImagePreview } from '../../utils/useImagePreview'
+import { useImagePreview } from '../../hooks/useImagePreview'
+import { useConfirmDialogClose } from '../../hooks/useConfirmDialogClose'
+import ConfirmDiscardDialog from '../../components/common/ConfirmDiscardDialog'
 import { BRAND } from '../../config/brand'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
 
 interface CategoryOption {
   id: string
@@ -72,27 +75,33 @@ export default function CategoryFormDialog({ open, onClose, category, parentOpti
   const queryClient = useQueryClient()
   const { file: image, previewUrl, handleChange: handleImageChange } = useImagePreview(open, category?.imageUrl ?? null)
 
-  const { register, handleSubmit, reset, control, formState: { errors } } = useForm<CategoryFormFields>({
+  // Dialog co giãn thành toàn màn hình trên điện thoại — form chật trong khung
+  // maxWidth="sm" của desktop là bất tiện khi bấm.
+  const fullScreen = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'))
+
+  const { register, handleSubmit, reset, control, formState: { errors, isDirty: fieldsDirty } } = useForm<CategoryFormFields>({
     defaultValues: EMPTY_VALUES,
+    mode: 'onBlur',
   })
+  // Ảnh mới chọn sống ngoài react-hook-form nên phải cộng vào "đang dirty".
+  const { requestClose, discardAndClose, keepEditing, confirming } = useConfirmDialogClose(
+    onClose,
+    fieldsDirty || Boolean(image),
+  )
 
   useEffect(() => {
     if (!open) return
     reset(toFormFields(category))
   }, [open, category, reset])
 
-  const mutation = useMutation({
-    mutationFn: (values: CategoryFormValues) =>
-      category ? updateCategory(category.id, values) : createCategory(values),
-    onSuccess: (res) => {
-      toast.success(res.message)
+  const mutation = useEntityMutation(
+    (values: CategoryFormValues) => (category ? updateCategory(category.id, values) : createCategory(values)),
+    isEditing ? 'Cập nhật danh mục thất bại.' : 'Tạo danh mục thất bại.',
+    () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] })
       onClose()
     },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, isEditing ? 'Cập nhật danh mục thất bại.' : 'Tạo danh mục thất bại.'))
-    },
-  })
+  )
 
   const onSubmit = (values: CategoryFormFields) => {
     mutation.mutate({
@@ -111,21 +120,23 @@ export default function CategoryFormDialog({ open, onClose, category, parentOpti
   }
 
   return (
+    <>
     <Dialog
       open={open}
       // Đang gửi thì khoá mọi đường đóng. Đóng giữa chừng không huỷ được request, mà
       // onSuccess sau đó vẫn gọi onClose() — lúc ấy nó đóng đúng cái dialog người
       // dùng vừa mở tiếp, cuốn theo nội dung đang nhập dở.
-      onClose={mutation.isPending ? undefined : onClose}
+      onClose={mutation.isPending ? undefined : requestClose}
       maxWidth="sm"
       fullWidth
+      fullScreen={fullScreen}
       // Dọn state của mutation khi dialog đóng hẳn, để lần mở sau không còn thấy
       // thông báo lỗi của lần trước.
       slotProps={{ transition: { onExited: () => mutation.reset() } }}
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {isEditing ? 'Sửa danh mục' : 'Thêm danh mục'}
-        <IconButton onClick={onClose} size="small" disabled={mutation.isPending}>
+        <IconButton onClick={requestClose} size="small" disabled={mutation.isPending}>
           <Close fontSize="small" />
         </IconButton>
       </DialogTitle>
@@ -139,13 +150,13 @@ export default function CategoryFormDialog({ open, onClose, category, parentOpti
                   width: 72,
                   height: 72,
                   borderRadius: 2,
-                  border: '1px dashed rgba(16, 19, 22, 0.2)',
+                  border: `1px dashed ${BRAND.lineStrong}`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   overflow: 'hidden',
                   flexShrink: 0,
-                  bgcolor: 'rgba(16, 19, 22, 0.03)',
+                  bgcolor: BRAND.surfaceTint,
                 }}
               >
                 {previewUrl ? (
@@ -159,7 +170,7 @@ export default function CategoryFormDialog({ open, onClose, category, parentOpti
                 variant="outlined"
                 size="small"
                 startIcon={<CloudUploadOutlined />}
-                sx={{ textTransform: 'none', borderColor: 'rgba(16, 19, 22, 0.2)', color: BRAND.ink }}
+                sx={{ textTransform: 'none', borderColor: BRAND.lineStrong, color: BRAND.ink }}
               >
                 Chọn ảnh
                 <input
@@ -244,13 +255,13 @@ export default function CategoryFormDialog({ open, onClose, category, parentOpti
         </DialogContent>
 
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={onClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
+          <Button onClick={requestClose} disabled={mutation.isPending} sx={{ color: BRAND.slate }}>
             Huỷ
           </Button>
           <Button
             type="submit"
             variant="contained"
-            disabled={mutation.isPending}
+            loading={mutation.isPending}
             sx={{ bgcolor: BRAND.teal, textTransform: 'none', fontWeight: 600, '&:hover': { bgcolor: BRAND.tealHover } }}
           >
             {isEditing ? 'Lưu thay đổi' : 'Tạo danh mục'}
@@ -258,5 +269,8 @@ export default function CategoryFormDialog({ open, onClose, category, parentOpti
         </DialogActions>
       </Box>
     </Dialog>
+
+    <ConfirmDiscardDialog open={confirming} onDiscard={discardAndClose} onKeep={keepEditing} />
+    </>
   )
 }

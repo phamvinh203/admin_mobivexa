@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { ComponentType } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-toastify'
+import { useQueryClient } from '@tanstack/react-query'
 import { Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material'
 import type { SvgIconProps } from '@mui/material'
 import {
@@ -16,10 +15,10 @@ import {
 } from '@mui/icons-material'
 import { deleteUser, updateUserRole, updateUserStatus } from '../../services/UserServices/UserServices'
 import { ALL_ROLES, ROLE_LABEL, type User, type ManagedUserRole } from '../../services/UserServices/UserTypes'
-import { getApiErrorMessage } from '../../utils/apiError'
 import { BRAND } from '../../config/brand'
 import ConfirmDeleteDialog from '../common/ConfirmDeleteDialog'
-import { useMenuAnchor } from '../../utils/useMenuAnchor'
+import { useMenuAnchor } from '../../hooks/useMenuAnchor'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
 
 const ROLE_ICON: Record<ManagedUserRole, ComponentType<SvgIconProps>> = {
   ADMIN: AdminPanelSettingsOutlined,
@@ -41,36 +40,25 @@ export default function UserActionsMenu({ user, onViewDetail }: UserActionsMenuP
     queryClient.invalidateQueries({ queryKey: ['user', user.id] })
   }
 
-  const roleMutation = useMutation({
-    mutationFn: (role: ManagedUserRole) => updateUserRole(user.id, { role }),
-    onSuccess: (res) => {
-      toast.success(res.message)
-      invalidateUser()
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err, 'Cập nhật vai trò thất bại.')),
-  })
+  const roleMutation = useEntityMutation(
+    (role: ManagedUserRole) => updateUserRole(user.id, { role }),
+    'Cập nhật vai trò thất bại.',
+    invalidateUser,
+  )
 
-  const statusMutation = useMutation({
-    mutationFn: (isActive: boolean) => updateUserStatus(user.id, { isActive }),
-    onSuccess: (res) => {
-      toast.success(res.message)
-      invalidateUser()
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err, 'Cập nhật trạng thái thất bại.')),
-  })
+  const statusMutation = useEntityMutation(
+    (isActive: boolean) => updateUserStatus(user.id, { isActive }),
+    'Cập nhật trạng thái thất bại.',
+    invalidateUser,
+  )
 
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteUser(user.id),
-    onSuccess: (res) => {
-      toast.success(res.message)
-      setConfirmDelete(false)
-      invalidateUser()
-    },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, 'Xoá người dùng thất bại.'))
-      setConfirmDelete(false)
-    },
-  })
+  const deleteMutation = useEntityMutation(
+    () => deleteUser(user.id),
+    'Xoá người dùng thất bại.',
+    invalidateUser,
+    // Hộp xác nhận phải đóng cả khi xoá hỏng, không thì dễ bấm xoá thêm lần nữa.
+    () => setConfirmDelete(false),
+  )
 
   const { anchorEl, isOpen, openMenu, closeMenu, runAfterClose, menuSlotProps } = useMenuAnchor()
 

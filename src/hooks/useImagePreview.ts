@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
-import { validateImageFile } from './imageUpload'
+import { validateImageFile } from '../utils/imageUpload'
 
 /** Ảnh vừa chọn đi kèm object URL của chính nó. Giữ chung một state để preview
  *  không bao giờ lệch khỏi file, và chỉ còn một chỗ phải thu hồi URL. */

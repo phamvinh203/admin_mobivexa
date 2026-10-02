@@ -5,10 +5,8 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Container,
   InputAdornment,
-  LinearProgress,
   MenuItem,
   Paper,
   Stack,
@@ -31,11 +29,12 @@ import { getBrands } from '../../services/BrandServices/BrandServices'
 import { BRAND } from '../../config/brand'
 import { formatDate } from '../../utils/date'
 import { formatCurrency } from '../../utils/currency'
-import { useDebouncedValue } from '../../utils/useDebouncedValue'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import StatusChip from '../../components/common/StatusChip'
 import ProductActionsMenu from '../../components/Product/ProductActionsMenu'
 import Thumb from '../../components/common/Thumb'
-import { useTablePagination } from '../../utils/useTablePagination'
+import { useTablePagination } from '../../hooks/useTablePagination'
+import Loading from '../../components/common/Loading'
 
 type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE'
 type FeaturedFilter = 'ALL' | 'FEATURED' | 'NOT_FEATURED'
@@ -73,7 +72,7 @@ export default function ProductsPage() {
   // Xếp theo cây để nhìn ra quan hệ cha/con trong dropdown lọc.
   const categoryTree = useMemo(() => flattenTree(categoriesData?.categories ?? []), [categoriesData])
 
-  const { data, isLoading, isFetching, isError, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['products', page, rowsPerPage, debouncedSearch, categoryFilter, brandFilter, statusFilter, featuredFilter, sort],
     queryFn: () =>
       getProducts({
@@ -244,12 +243,9 @@ export default function ProductsPage() {
         </Alert>
       ) : (
         <Paper sx={{ borderRadius: 3, border: '1px solid rgba(16, 19, 22, 0.08)', boxShadow: 'none' }}>
-          {isFetching && <LinearProgress sx={{ '& .MuiLinearProgress-bar': { bgcolor: BRAND.teal } }} />}
 
           {isLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-              <CircularProgress size={32} sx={{ color: BRAND.teal }} />
-            </Box>
+            <Loading fullScreen={false} />
           ) : (
             <>
               <TableContainer>

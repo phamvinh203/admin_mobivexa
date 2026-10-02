@@ -7,8 +7,8 @@ import {
   VisibilityOffOutlined,
   DeleteOutlineRounded,
 } from '@mui/icons-material'
-import type { useToggleDeleteMutations } from '../../utils/useToggleDeleteMutations'
-import { useMenuAnchor } from '../../utils/useMenuAnchor'
+import type { useToggleDeleteMutations } from '../../hooks/useToggleDeleteMutations'
+import { useMenuAnchor } from '../../hooks/useMenuAnchor'
 import { BRAND } from '../../config/brand'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog'
 
@@ -16,6 +16,9 @@ interface EntityActionsMenuProps {
   isActive: boolean
   onEdit: () => void
   deleteLabel: string
+  /** Nhãn mục bật/tắt. Mặc định hợp với thực thể hiện trên storefront (danh mục,
+   *  thương hiệu, banner, sản phẩm); mã giảm giá thì "tắt/bật" mới đúng nghĩa. */
+  toggleLabels?: { turnOff: string; turnOn: string }
   confirmTitle: string
   confirmDescription: ReactNode
   mutations: ReturnType<typeof useToggleDeleteMutations>
@@ -23,6 +26,12 @@ interface EntityActionsMenuProps {
    *  kèm tooltip giải thích, thay vì để người dùng bấm rồi mới nhận lỗi 409 từ API. */
   deleteBlockedReason?: string
   /** Mục menu riêng của từng thực thể, chèn sau mục bật/tắt trạng thái.
+   *
+   *  ĐÂY là mốc để tách component, không phải số lượng props: prop này là đường duy
+   *  nhất cho phép chèn cấu trúc tuỳ ý, và hiện chỉ có một người dùng (nút "nổi bật"
+   *  của sản phẩm). Xuất hiện người thứ hai nghĩa là phần dùng chung chỉ còn là bộ ba
+   *  sửa/bật-tắt/xoá — lúc đó tách thành hai component riêng dựng trên useMenuAnchor,
+   *  đúng cách ReviewActionsMenu và OrderActionsMenu đang làm.
    *  Nhận `runAfterClose` để hành động chỉ chạy sau khi menu đã đóng hẳn. */
   renderExtraItems?: (runAfterClose: (action: () => void) => void) => ReactNode
 }
@@ -31,6 +40,7 @@ export default function EntityActionsMenu({
   isActive,
   onEdit,
   deleteLabel,
+  toggleLabels = { turnOff: 'Ngừng hiển thị', turnOn: 'Hiển thị lại' },
   confirmTitle,
   confirmDescription,
   mutations,
@@ -58,7 +68,7 @@ export default function EntityActionsMenu({
           <ListItemIcon>
             {isActive ? <VisibilityOffOutlined fontSize="small" /> : <VisibilityOutlined fontSize="small" />}
           </ListItemIcon>
-          <ListItemText>{isActive ? 'Ngừng hiển thị' : 'Hiển thị lại'}</ListItemText>
+          <ListItemText>{isActive ? toggleLabels.turnOff : toggleLabels.turnOn}</ListItemText>
         </MenuItem>
 
         {renderExtraItems?.(runAfterClose)}

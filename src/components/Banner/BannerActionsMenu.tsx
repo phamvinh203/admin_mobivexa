@@ -1,6 +1,6 @@
 import { deleteBanner, toggleBannerStatus } from '../../services/BannerServices/BannerServices'
 import type { Banner } from '../../services/BannerServices/BannerTypes'
-import { useToggleDeleteMutations } from '../../utils/useToggleDeleteMutations'
+import { useToggleDeleteMutations } from '../../hooks/useToggleDeleteMutations'
 import EntityActionsMenu from '../common/EntityActionsMenu'
 
 interface BannerActionsMenuProps {

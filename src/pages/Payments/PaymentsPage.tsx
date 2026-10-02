@@ -4,10 +4,9 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
+  Chip,
   Container,
   InputAdornment,
-  LinearProgress,
   MenuItem,
   Paper,
   Stack,
@@ -22,7 +21,11 @@ import {
   Typography,
 } from '@mui/material'
 import { RefreshRounded, SearchRounded, SyncRounded } from '@mui/icons-material'
-import { getPaymentStats, getTransactions } from '../../services/PaymentServices/PaymentServices'
+import {
+  getPaymentStats,
+  getTransactions,
+  getUnmatchedTransactions,
+} from '../../services/PaymentServices/PaymentServices'
 import type { PaymentStats, PaymentTransaction, SePayTxStatus } from '../../services/PaymentServices/PaymentTypes'
 import { TX_STATUSES, TX_STATUS_META } from '../../components/Payment/txStatus'
 import TransactionRow from '../../components/Payment/TransactionRow'
@@ -32,15 +35,16 @@ import SummaryCard from '../../components/common/SummaryCard'
 import { BRAND } from '../../config/brand'
 import { formatCurrency } from '../../utils/currency'
 import { ORDER_CODE_EXAMPLE } from '../../utils/orderCode'
-import { useDebouncedValue } from '../../utils/useDebouncedValue'
-import { useTablePagination } from '../../utils/useTablePagination'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
+import { useTablePagination } from '../../hooks/useTablePagination'
+import Loading from '../../components/common/Loading'
 
 type StatusFilter = SePayTxStatus | 'ALL'
 
 function StatsCards({ stats }: { stats: PaymentStats }) {
   return (
     <Stack direction="row" spacing={1.5} sx={{ mb: 2.5, flexWrap: 'wrap', rowGap: 1.5 }}>
-      <SummaryCard label="Đã thu" value={formatCurrency(stats.revenue)} color={BRAND.teal} hint="đơn đã thanh toán" />
+      <SummaryCard label="Đã thu" value={formatCurrency(stats.revenue)} color={BRAND.teal} hint="đã thanh toán, chưa bị hủy" />
       <SummaryCard
         label="Chờ thanh toán"
         value={formatCurrency(stats.pending.amount)}
@@ -78,6 +82,9 @@ export default function PaymentsPage() {
   const [orderCode, setOrderCode] = useState('')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+  // Bật = bỏ dropdown trạng thái, đi thẳng endpoint chuyên dụng /transactions/unmatched
+  // (server ép UNMATCHED) — đường tắt tới hàng chờ cần xử lý tay.
+  const [unmatchedOnly, setUnmatchedOnly] = useState(false)
 
   const debouncedOrderCode = useDebouncedValue(orderCode, 400).trim()
 
@@ -86,18 +93,22 @@ export default function PaymentsPage() {
     isError: isStatsError,
     refetch: refetchStats,
   } = useQuery({ queryKey: ['payment-stats'], queryFn: getPaymentStats })
+  const unmatchedCount = stats?.unmatchedTransactions.count ?? 0
 
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
-    queryKey: ['payment-transactions', page, rowsPerPage, statusFilter, debouncedOrderCode, fromDate, toDate],
-    queryFn: () =>
-      getTransactions({
+    queryKey: ['payment-transactions', unmatchedOnly, page, rowsPerPage, statusFilter, debouncedOrderCode, fromDate, toDate],
+    queryFn: () => {
+      const common = {
         page: page + 1,
         limit: rowsPerPage,
-        status: statusFilter === 'ALL' ? undefined : statusFilter,
         orderCode: debouncedOrderCode || undefined,
         from: fromDate || undefined,
         to: toDate || undefined,
-      }),
+      }
+      return unmatchedOnly
+        ? getUnmatchedTransactions(common)
+        : getTransactions({ ...common, status: statusFilter === 'ALL' ? undefined : statusFilter })
+    },
     placeholderData: keepPreviousData,
   })
 
@@ -105,13 +116,23 @@ export default function PaymentsPage() {
   // Danh sách co lại (xoá/lọc/gán xong) có thể bỏ lại trang đang đứng ở ngoài
   // vùng dữ liệu — kéo về trang cuối hợp lệ thay vì hiện bảng rỗng.
   clampTo(data?.pagination.total)
-  const hasFilter = statusFilter !== 'ALL' || Boolean(orderCode) || Boolean(fromDate) || Boolean(toDate)
+  const hasFilter = statusFilter !== 'ALL' || unmatchedOnly || Boolean(orderCode) || Boolean(fromDate) || Boolean(toDate)
 
   const clearFilters = () => {
     setStatusFilter('ALL')
+    setUnmatchedOnly(false)
     setOrderCode('')
     setFromDate('')
     setToDate('')
+    resetToFirstPage()
+  }
+
+  // Endpoint chuyên dụng ép UNMATCHED nên khi bật chip, dropdown trạng thái tạm
+  // vô nghĩa — reset về ALL để khi tắt chip không nhảy về một trạng thái cũ lạ.
+  const toggleUnmatched = () => {
+    const next = !unmatchedOnly
+    setUnmatchedOnly(next)
+    if (next) setStatusFilter('ALL')
     resetToFirstPage()
   }
 
@@ -131,31 +152,37 @@ export default function PaymentsPage() {
           </Typography>
         </Box>
 
-        {/* Sổ giao dịch được webhook SePay cập nhật bất đồng bộ, mà staleTime là 5
-            phút và refetchOnWindowFocus bị chặn theo — không có nút này thì cách duy
-            nhất để thấy tiền mới về là tải lại cả trang. "Đồng bộ SePay" không thay
-            thế được: nó gọi thật ra API SePay và bị giới hạn 10 lần/phút. */}
-        <Button
-          variant="text"
-          startIcon={<RefreshRounded fontSize="small" />}
-          onClick={() => {
-            refetch()
-            refetchStats()
-          }}
-          disabled={isFetching}
-          sx={{ textTransform: 'none', fontWeight: 600, color: BRAND.slate, flexShrink: 0 }}
-        >
-          Làm mới
-        </Button>
+        {/* Hai nút nằm chung một nhóm để cụm lại bên phải tiêu đề — để lẻ từng nút
+            làm con trực tiếp của hàng space-between thì "Làm mới" bị đẩy vào giữa
+            trang, trông lửng lơ. "Làm mới" là thao tác phụ nên dùng nút text;
+            "Đồng bộ SePay" là hành động chính của trang, đứng ngoài cùng phải. */}
+        <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+          {/* Sổ giao dịch được webhook SePay cập nhật bất đồng bộ, mà staleTime là 5
+              phút và refetchOnWindowFocus bị chặn theo — không có nút này thì cách duy
+              nhất để thấy tiền mới về là tải lại cả trang. "Đồng bộ SePay" không thay
+              thế được: nó gọi thật ra API SePay và bị giới hạn 10 lần/phút. */}
+          <Button
+            variant="text"
+            startIcon={<RefreshRounded fontSize="small" />}
+            onClick={() => {
+              refetch()
+              refetchStats()
+            }}
+            disabled={isFetching}
+            sx={{ textTransform: 'none', fontWeight: 600, color: BRAND.slate }}
+          >
+            Làm mới
+          </Button>
 
-        <Button
-          variant="outlined"
-          startIcon={<SyncRounded fontSize="small" />}
-          onClick={() => setConfirmSync(true)}
-          sx={{ textTransform: 'none', fontWeight: 600, color: BRAND.teal, borderColor: BRAND.teal, flexShrink: 0 }}
-        >
-          Đồng bộ SePay
-        </Button>
+          <Button
+            variant="outlined"
+            startIcon={<SyncRounded fontSize="small" />}
+            onClick={() => setConfirmSync(true)}
+            sx={{ textTransform: 'none', fontWeight: 600, color: BRAND.teal, borderColor: BRAND.teal }}
+          >
+            Đồng bộ SePay
+          </Button>
+        </Stack>
       </Stack>
 
       {/* Nuốt lỗi ở đây là năm cái thẻ số liệu lặng lẽ biến mất, admin không phân biệt
@@ -206,6 +233,7 @@ export default function PaymentsPage() {
             setStatusFilter(e.target.value as StatusFilter)
             resetToFirstPage()
           }}
+          disabled={unmatchedOnly}
           sx={{ minWidth: { xs: '100%', sm: 180 } }}
         >
           <MenuItem value="ALL">Tất cả trạng thái</MenuItem>
@@ -242,6 +270,21 @@ export default function PaymentsPage() {
           sx={{ minWidth: { xs: '100%', sm: 150 } }}
         />
 
+        {/* Lọc nhanh hàng chờ xử lý tay — bấm là thấy ngay tiền đã về nhưng chưa
+            gán được đơn, không phải mở dropdown chọn trạng thái rồi dò từng dòng. */}
+        <Chip
+          clickable
+          onClick={toggleUnmatched}
+          label={unmatchedOnly ? 'Đang xem: chưa khớp đơn' : unmatchedCount > 0 ? `Chưa khớp đơn (${unmatchedCount})` : 'Chưa khớp đơn'}
+          variant={unmatchedOnly ? 'filled' : 'outlined'}
+          sx={{
+            alignSelf: 'center',
+            ...(unmatchedOnly
+              ? { bgcolor: BRAND.teal, color: BRAND.ink, fontWeight: 700 }
+              : { borderColor: BRAND.slate, color: BRAND.slate }),
+          }}
+        />
+
         {hasFilter && (
           <Button onClick={clearFilters} sx={{ textTransform: 'none', color: BRAND.slate, alignSelf: 'center' }}>
             Xoá lọc
@@ -262,12 +305,9 @@ export default function PaymentsPage() {
         </Alert>
       ) : (
         <Paper sx={{ borderRadius: 3, border: '1px solid rgba(16, 19, 22, 0.08)', boxShadow: 'none' }}>
-          {isFetching && <LinearProgress sx={{ '& .MuiLinearProgress-bar': { bgcolor: BRAND.teal } }} />}
 
           {isLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-              <CircularProgress size={32} sx={{ color: BRAND.teal }} />
-            </Box>
+            <Loading fullScreen={false} />
           ) : (
             <>
               <TableContainer>

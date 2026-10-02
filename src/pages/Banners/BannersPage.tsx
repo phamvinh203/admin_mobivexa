@@ -4,7 +4,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Container,
   InputAdornment,
   MenuItem,
@@ -33,6 +32,7 @@ import StatusChip from '../../components/common/StatusChip'
 import BannerFormDialog from '../../components/Banner/BannerFormDialog'
 import BannerActionsMenu from '../../components/Banner/BannerActionsMenu'
 import Thumb from '../../components/common/Thumb'
+import Loading from '../../components/common/Loading'
 
 type PositionFilter = BannerPosition | 'ALL'
 
@@ -147,9 +147,7 @@ export default function BannersPage() {
       ) : (
         <Paper sx={{ borderRadius: 3, border: '1px solid rgba(16, 19, 22, 0.08)', boxShadow: 'none' }}>
           {isLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-              <CircularProgress size={32} sx={{ color: BRAND.teal }} />
-            </Box>
+            <Loading fullScreen={false} />
           ) : (
             <TableContainer>
               <Table>

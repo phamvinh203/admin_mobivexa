@@ -4,10 +4,8 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Container,
   InputAdornment,
-  LinearProgress,
   MenuItem,
   Paper,
   Stack,
@@ -32,12 +30,13 @@ import {
 import { getBrands } from '../../services/BrandServices/BrandServices'
 import { BRAND } from '../../config/brand'
 import { formatNumber } from '../../utils/currency'
-import { useDebouncedValue } from '../../utils/useDebouncedValue'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import InventoryRow from '../../components/Inventory/InventoryRow'
 import StockUpdateDialog from '../../components/Inventory/StockUpdateDialog'
 import SummaryCard from '../../components/common/SummaryCard'
 import { STOCK_STATUS_META, STOCK_STATUS_OPTIONS } from '../../components/Inventory/stockStatus'
-import { useTablePagination } from '../../utils/useTablePagination'
+import { useTablePagination } from '../../hooks/useTablePagination'
+import Loading from '../../components/common/Loading'
 
 function SummaryCards({ summary, threshold }: { summary: InventorySummary; threshold: number }) {
   return (
@@ -86,7 +85,7 @@ export default function InventoryPage() {
   const { data: brandsData, isError: isBrandsError } = useQuery({ queryKey: ['brands'], queryFn: getBrands })
   const brands = brandsData?.brands ?? []
 
-  const { data, isLoading, isFetching, isError, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['inventory', page, rowsPerPage, debouncedSearch, stockStatus, brandFilter, effectiveThreshold],
     queryFn: () =>
       getInventory({
@@ -210,12 +209,9 @@ export default function InventoryPage() {
         </Alert>
       ) : (
         <Paper sx={{ borderRadius: 3, border: '1px solid rgba(16, 19, 22, 0.08)', boxShadow: 'none' }}>
-          {isFetching && <LinearProgress sx={{ '& .MuiLinearProgress-bar': { bgcolor: BRAND.teal } }} />}
 
           {isLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-              <CircularProgress size={32} sx={{ color: BRAND.teal }} />
-            </Box>
+            <Loading fullScreen={false} />
           ) : (
             <>
               <TableContainer>

@@ -1,12 +1,11 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-toastify'
+import { useQueryClient } from '@tanstack/react-query'
 import { ListItemIcon, ListItemText, MenuItem } from '@mui/material'
 import { StarRounded, StarOutlineRounded } from '@mui/icons-material'
 import { deleteProduct, toggleProductFeatured, toggleProductStatus } from '../../services/ProductServices/ProductServices'
 import type { ProductListItem } from '../../services/ProductServices/ProductTypes'
-import { useToggleDeleteMutations } from '../../utils/useToggleDeleteMutations'
-import { getApiErrorMessage } from '../../utils/apiError'
+import { useToggleDeleteMutations } from '../../hooks/useToggleDeleteMutations'
 import EntityActionsMenu from '../common/EntityActionsMenu'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
 
 interface ProductActionsMenuProps {
   product: ProductListItem
@@ -25,14 +24,11 @@ export default function ProductActionsMenu({ product, onEdit }: ProductActionsMe
 
   // Product là thực thể duy nhất có toggle thứ hai (nổi bật) nên nó nằm ở đây
   // thay vì trong useToggleDeleteMutations dùng chung.
-  const featuredMutation = useMutation({
-    mutationFn: () => toggleProductFeatured(product.id),
-    onSuccess: (res) => {
-      toast.success(res.message)
-      queryClient.invalidateQueries({ queryKey: ['products'] })
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err, 'Cập nhật nổi bật thất bại.')),
-  })
+  const featuredMutation = useEntityMutation(
+    () => toggleProductFeatured(product.id),
+    'Cập nhật nổi bật thất bại.',
+    () => queryClient.invalidateQueries({ queryKey: ['products'] }),
+  )
 
   return (
     <EntityActionsMenu

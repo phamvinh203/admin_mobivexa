@@ -1,12 +1,10 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-toastify'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   Box,
   Button,
   Chip,
-  CircularProgress,
   Container,
   InputAdornment,
   Paper,
@@ -18,8 +16,9 @@ import { AddRounded, SearchRounded } from '@mui/icons-material'
 import { createTag, deleteTag, getTags } from '../../services/TagServices/TagServices'
 import type { Tag } from '../../services/TagServices/TagTypes'
 import { BRAND } from '../../config/brand'
-import { getApiErrorMessage } from '../../utils/apiError'
 import ConfirmDeleteDialog from '../../components/common/ConfirmDeleteDialog'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
+import Loading from '../../components/common/Loading'
 
 export default function TagsPage() {
   const [search, setSearch] = useState('')
@@ -42,28 +41,18 @@ export default function TagsPage() {
 
   const invalidateTags = () => queryClient.invalidateQueries({ queryKey: ['tags'] })
 
-  const createMutation = useMutation({
-    mutationFn: createTag,
-    onSuccess: (res) => {
-      toast.success(res.message)
-      setNewTagName('')
-      invalidateTags()
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err, 'Tạo tag thất bại.')),
+  const createMutation = useEntityMutation(createTag, 'Tạo tag thất bại.', () => {
+    setNewTagName('')
+    invalidateTags()
   })
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteTag(id),
-    onSuccess: (res) => {
-      toast.success(res.message)
-      setDeletingTag(null)
-      invalidateTags()
-    },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, 'Xoá tag thất bại.'))
-      setDeletingTag(null)
-    },
-  })
+  const deleteMutation = useEntityMutation(
+    (id: string) => deleteTag(id),
+    'Xoá tag thất bại.',
+    invalidateTags,
+    // Hộp xác nhận phải đóng cả khi xoá hỏng.
+    () => setDeletingTag(null),
+  )
 
   const handleCreate = () => {
     const name = newTagName.trim()
@@ -148,9 +137,7 @@ export default function TagsPage() {
       ) : (
         <Paper sx={{ borderRadius: 3, border: '1px solid rgba(16, 19, 22, 0.08)', boxShadow: 'none', p: 3 }}>
           {isLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-              <CircularProgress size={28} sx={{ color: BRAND.teal }} />
-            </Box>
+            <Loading fullScreen={false} />
           ) : rows.length === 0 ? (
             <Typography variant="body2" sx={{ color: BRAND.slate, textAlign: 'center', py: 2 }}>
               {search ? 'Không tìm thấy tag phù hợp.' : 'Chưa có tag nào.'}

@@ -8,7 +8,7 @@ import type { AdminReview } from '../../services/ReviewServices/ReviewTypes'
 import { getApiErrorMessage } from '../../utils/apiError'
 import { BRAND } from '../../config/brand'
 import ConfirmDeleteDialog from '../common/ConfirmDeleteDialog'
-import { useMenuAnchor } from '../../utils/useMenuAnchor'
+import { useMenuAnchor } from '../../hooks/useMenuAnchor'
 
 interface ReviewActionsMenuProps {
   review: AdminReview

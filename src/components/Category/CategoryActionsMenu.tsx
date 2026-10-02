@@ -1,6 +1,6 @@
 import { deleteCategory, toggleCategoryStatus } from '../../services/CategoryServices/CategoryServices'
 import type { Category } from '../../services/CategoryServices/CategoryTypes'
-import { useToggleDeleteMutations } from '../../utils/useToggleDeleteMutations'
+import { useToggleDeleteMutations } from '../../hooks/useToggleDeleteMutations'
 import EntityActionsMenu from '../common/EntityActionsMenu'
 
 interface CategoryActionsMenuProps {

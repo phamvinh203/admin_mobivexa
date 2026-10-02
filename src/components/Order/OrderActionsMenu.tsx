@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { ComponentType } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'react-toastify'
+import { useQueryClient } from '@tanstack/react-query'
 import { Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material'
 import type { SvgIconProps } from '@mui/material'
 import {
@@ -22,7 +21,6 @@ import type {
   UpdateOrderResponse,
   UpdateOrderStatusPayload,
 } from '../../services/OrderServices/OrderTypes'
-import { getApiErrorMessage } from '../../utils/apiError'
 import { BRAND } from '../../config/brand'
 import {
   ORDER_STATUS_META,
@@ -32,7 +30,8 @@ import {
   type TransitionTarget,
 } from './orderStatus'
 import CancelOrderDialog from './CancelOrderDialog'
-import { useMenuAnchor } from '../../utils/useMenuAnchor'
+import { useMenuAnchor } from '../../hooks/useMenuAnchor'
+import { useEntityMutation } from '../../hooks/useEntityMutation'
 
 const TRANSITION_ICON: Record<TransitionTarget, ComponentType<SvgIconProps>> = {
   CONFIRMED: CheckCircleOutlined,
@@ -59,7 +58,6 @@ export default function OrderActionsMenu({ order, onViewDetail }: OrderActionsMe
   // của mutation không trả. Chi tiết thì ghi thẳng đơn vừa nhận vào cache —
   // đúng shape của OrderDetailResponse nên khỏi GET lại khi mở dialog.
   const applyUpdatedOrder = (res: UpdateOrderResponse) => {
-    toast.success(res.message)
     queryClient.invalidateQueries({ queryKey: ['orders'] })
     queryClient.setQueryData(['order', order.id], { order: res.order })
     // Trang Thanh toán cộng doanh thu và tiền chờ theo paymentStatus của đơn, nên
@@ -67,9 +65,10 @@ export default function OrderActionsMenu({ order, onViewDetail }: OrderActionsMe
     queryClient.invalidateQueries({ queryKey: ['payment-stats'] })
   }
 
-  const statusMutation = useMutation({
-    mutationFn: (payload: UpdateOrderStatusPayload) => updateOrderStatus(order.id, payload),
-    onSuccess: (res, variables) => {
+  const statusMutation = useEntityMutation(
+    (payload: UpdateOrderStatusPayload) => updateOrderStatus(order.id, payload),
+    'Cập nhật trạng thái đơn thất bại.',
+    (res, variables) => {
       applyUpdatedOrder(res)
       setConfirmCancel(false)
       // Chỉ nhánh huỷ mới đụng tồn kho (backend cộng trả hàng về từng phiên bản),
@@ -82,14 +81,13 @@ export default function OrderActionsMenu({ order, onViewDetail }: OrderActionsMe
         queryClient.invalidateQueries({ queryKey: ['product'] })
       }
     },
-    onError: (err) => toast.error(getApiErrorMessage(err, 'Cập nhật trạng thái đơn thất bại.')),
-  })
+  )
 
-  const paymentMutation = useMutation({
-    mutationFn: (paymentStatus: PaymentStatus) => updateOrderPayment(order.id, { paymentStatus }),
-    onSuccess: applyUpdatedOrder,
-    onError: (err) => toast.error(getApiErrorMessage(err, 'Cập nhật thanh toán thất bại.')),
-  })
+  const paymentMutation = useEntityMutation(
+    (paymentStatus: PaymentStatus) => updateOrderPayment(order.id, { paymentStatus }),
+    'Cập nhật thanh toán thất bại.',
+    applyUpdatedOrder,
+  )
 
   const { anchorEl, isOpen, openMenu, closeMenu, runAfterClose, menuSlotProps } = useMenuAnchor()
 

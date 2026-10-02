@@ -1,6 +1,6 @@
 import { deleteBrand, toggleBrandStatus } from '../../services/BrandServices/BrandServices'
 import type { Brand } from '../../services/BrandServices/BrandTypes'
-import { useToggleDeleteMutations } from '../../utils/useToggleDeleteMutations'
+import { useToggleDeleteMutations } from '../../hooks/useToggleDeleteMutations'
 import EntityActionsMenu from '../common/EntityActionsMenu'
 
 interface BrandActionsMenuProps {

@@ -18,6 +18,18 @@ export async function getTransactions(params: TransactionListParams): Promise<Tr
   return data
 }
 
+/** Hàng chờ xử lý tay: tiền đã về nhưng chưa gán được đơn. Endpoint chuyên dụng
+ *  ép status=UNMATCHED phía server — dù truyền gì cũng không xem lẫn hàng đã
+ *  khớp, nên FE không cần (và không nên) gửi status kèm theo. */
+export async function getUnmatchedTransactions(
+  params: Omit<TransactionListParams, 'status'>,
+): Promise<TransactionListResponse> {
+  const { data } = await axiosInstance.get<TransactionListResponse>('/admin/payment/transactions/unmatched', {
+    params,
+  })
+  return data
+}
+
 /** Gán tay giao dịch vào đơn. Backend đánh dấu đơn PAID trong cùng transaction,
  *  nên sau khi gọi thì cả sổ cái, thống kê lẫn danh sách đơn đều cũ. */
 export async function matchTransaction(
